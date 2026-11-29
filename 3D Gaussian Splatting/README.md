@@ -13,6 +13,7 @@
 - [EWA스플래팅](#ewa스플래팅)
 - [렌더링 파이프라인,알파 합성과 타일 기반 래스터화](#렌더링-파이프라인알파-합성과-타일-기반-래스터화)
 - [3DGS전체 과정,학습](#3dgs전체-과정학습)
+- [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
 
  
 <br/>
@@ -2430,12 +2431,47 @@ for 사진 in 무작위 순서의 사진 20장:
         - exposure_optimizer.step()의 옵티마이저가 따로 있음
         - 같은 오차를 보고도 두 종류의 값을 각자의 러닝레이트와 업데이트 방식으로 조정한다는 뜻
 
-
-
-
 ###### [3DGS전체 과정,학습](#3dgs전체-과정학습)
 ###### [Top](#top)
 
+<br/>
+<br/>
+
+# Depth Regularization in 3D Gaussian Splatting
+  - Depth regularization은 각 입력 이미지의 depth map을 prior로 사용하여 학습을 보조하는 기능
+  - 3DGS에 처음에는 없었지만 나중에 추가됨
+  - 딥려닝을 통해서 depth를 계산해서 COLMAP에서 계산한것을 보조 하게 된다
+  - 컴퓨터 그래픽스에서 depth를 계산할때는 역수를 보고 계산하는 경우가 많음
+    - 이유는 먼 거리는 끝도 없기 때문이고, 가까운것이 훨씬 관심 있는 부분이기 때문에
+
+<br/>
+
+  - Depth Regularization
+    - 아래 사진과 같이 표현된다
+    - depth의 수치가 나오는것이 아니라, 정규화된 값이 나온다
+    - 예를 들어 가장 먼곳은 1, 가장 가까운 곳은 0 이런식으로 상대 적으로만 알수 있음
+    - 따라서, COLMAP으로 만들어낸 포인트 클라우드(절대적 주소)와 Depth Regularization(상대적 값)으로 만들어낸 상대 값을 비교해서 서로 정밀도를 높인다
+
+<br/>
+
+<img width="869" height="587" alt="image" src="https://github.com/user-attachments/assets/3f138a01-d66d-4bbf-93dc-438f096db4f1" />
+
+<br/>
+<br/>
+
+  - 학습 과정(rgb도 loss에 참여하지만 depth도 loss에 참여한다)
+    - 1.초기화
+      - COLMAP 포인트 클라우드의 각 3D 점에 가우시안 중심을 놓고 시작
+    - 2.역깊이 보정
+      - 사진마다 COLMAP 점이 보이는 픽셀에서 COLMAP 역깊이와 AI 역깊이를 비교해 scale과 offset을 구한다. 이 보정은 AI 역깊이 지도 전체에 적용된다. 그래서 COLMAP 점이 없는 픽셀에서도 보정된 AI 값을 학습 기준으로 쓸 수 있다.
+    - 3.학습
+      - 사진 한 장의 카메라 시점에서 현재 가우시안들을 렌더링. RGB는 원본 사진과 비교하고, 픽셀별 역깊이는 보정된 AI 역깊이 지도와 비교.
+      - 두 손실을 합쳐 가우시안을 업데이트하고, 이때 깊이 오차를 손실에 더하는 게 Depth Regularization
+        - RGB 손실에 가중치를 곱한 깊이 손실을 더한다는 의미
+
+
+###### [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
+###### [Top](#top)
 
 
 
