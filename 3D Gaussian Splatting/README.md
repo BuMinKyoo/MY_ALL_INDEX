@@ -13,9 +13,12 @@
 - [EWA스플래팅](#ewa스플래팅)
 - [렌더링 파이프라인,알파 합성과 타일 기반 래스터화](#렌더링-파이프라인알파-합성과-타일-기반-래스터화)
 - [3DGS전체 과정,학습](#3dgs전체-과정학습)
-- [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
-- [Fused SSIM](#fused-ssim)
-- [simple knn](#simple-knn)
+- [훈련최적화기법](#훈련최적화기법)
+  - [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
+  - [Fused SSIM](#fused-ssim)
+  - [simple knn](#simple-knn)
+  - [Sparse Adam Optimizer](#sparse-adamoptimizer)
+  - [Evaluation Metrics](#evaluation-metrics)
 
  
 <br/>
@@ -2440,6 +2443,19 @@ for 사진 in 무작위 순서의 사진 20장:
 <br/>
 <br/>
 
+# 훈련최적화기법
+  - [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
+  - [Fused SSIM](#fused-ssim)
+  - [simple knn](#simple-knn)
+  - [Sparse Adam Optimizer](#sparse-adamoptimizer)
+  - [Evaluation Metrics](#evaluation-metrics)
+
+###### [훈련최적화기법](#훈련최적화기법)
+###### [Top](#top)
+
+<br/>
+<br/>
+
 # Depth Regularization in 3D Gaussian Splatting
   - Depth regularization은 각 입력 이미지의 depth map을 prior로 사용하여 학습을 보조하는 기능
   - 3DGS에 처음에는 없었지만 나중에 추가됨
@@ -2473,7 +2489,7 @@ for 사진 in 무작위 순서의 사진 20장:
         - RGB 손실에 가중치를 곱한 깊이 손실을 더한다는 의미
 
 
-###### [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
+###### [훈련최적화기법](#훈련최적화기법)
 ###### [Top](#top)
 
 <br/>
@@ -2511,7 +2527,7 @@ Single Kernel:
 → 단 1개의 CUDA 커널, 중간 단계에서 global memory 접근 없음
 ~~~
 
-###### [Fused SSIM](#fused-ssim)
+###### [훈련최적화기법](#훈련최적화기법)
 ###### [Top](#top)
 
 <br/>
@@ -2541,23 +2557,90 @@ distCUDA2 결과    (1² + 2² + 2²) / 3 = 3
 초기화 단계에서 한 번만 실행한다
 ~~~
 
-
-
-###### [simple knn](#simple-knn)
+###### [훈련최적화기법](#훈련최적화기법)
 ###### [Top](#top)
 
+<br/>
+<br/>
 
+# Sparse Adam Optimizer
+  - 학습 속도를 2.7배 향상시킨다
 
+<br/>
 
+  - 기존 Adam의 비효율성
+    - 학습할때, 전체 Gaussian 중 일부만 해당 뷰에서 보인다
+    - 보이지 않는 Gaussian은 gradient = 0
+    - 그러나 기존 Adam은 모든 Gaussian을 업데이트
+  - Sparse Adam
+    - 보이지 않는 Gaussian은 업데이트하지 않는다
 
+<br/>
 
+  - Gaussian이 유효하려면 다음 조건을 모두 만족해야한다
+    - Frustum Culling: 카메라 시야각(Frustum) 내부에 중심점이 위치해야 함
+    - Covariance Validity: 2D 공분산 행렬이 유효해야 함 (역행렬 존재, determinant != 0)
+    - Tile Touched > 0: Screen space에서 Gaussian의 2D Bounding Box가 16x16 픽셀 타일을 하나라도 덮어야 함
 
+###### [훈련최적화기법](#훈련최적화기법)
+###### [Top](#top)
 
+<br/>
+<br/>
 
+# Evaluation Metrics
+  - 학습을 마친 3DGS가 학습에서 빼둔 카메라 시점도 얼마나 잘 재현하는지 평가하는 내용
 
+<br/>
 
+~~~text
+# 1. Train/test split으로 훈련
+python train.py -s <dataset_path> --eval
+-> 사진을 학습용과 테스트용으로 나눈다.
 
+# 2. 렌더링 생성
+python render.py -m <model_path>
+-> 저장된 가우시안 모델을 불러와 테스트 사진과 같은 카메라 위치와 방향에서 이미지를 그린다
 
+# 3. 메트릭 계산
+python metrics.py -m <model_path>
+-> 같은 시점의 두 이미지를 비교해 세 가지 점수를 계산한다.
+~~~
+
+<br/>
+
+  - 메트릭 계산 관련
+
+~~~text
+// 메트릭 계산 관련
+
+SSIM
+- 구조적 유사도를 측정하는 지표
+- 이미지의 작은 영역을 비교한다.
+- 밝기, 대비, 윤곽 같은 구조가 얼마나 비슷한지 본다.
+- 높을수록 좋다.
+- 문서 예시  0.957
+- 단순 계산
+
+PSNR
+- 신호(원본 이미지)의 최대 가능한 power와 noise(오차)의 power 비율을 데시벨(dB) 단위로 표현한 지표
+- 같은 위치의 RGB 값이 얼마나 정확한지 본다.
+- 픽셀 오차의 제곱 평균(MSE)으로 계산한다.
+- 높을수록 좋다.
+- 문서 예시  29.73 dB
+- 단순 계산
+
+LPIPS
+- 사전 학습된 VGG로 두 이미지의 특징을 뽑는다.
+- 윤곽과 질감 같은 특징이 얼마나 다른지 비교한다.
+- 낮을수록 좋다.
+- 문서 예시  0.143
+- 학습을 통해서 얻어진 기준으로 평가함
+- vgg가 보기에 학습해서 렌더링한 사진과 원본과 얼마나 비슷하냐를 본다(인공지능이 보기에 실제 사진과 비슷한가?)
+~~~
+
+###### [훈련최적화기법](#훈련최적화기법)
+###### [Top](#top)
 
 
 
