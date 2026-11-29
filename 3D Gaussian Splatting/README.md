@@ -14,6 +14,8 @@
 - [렌더링 파이프라인,알파 합성과 타일 기반 래스터화](#렌더링-파이프라인알파-합성과-타일-기반-래스터화)
 - [3DGS전체 과정,학습](#3dgs전체-과정학습)
 - [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
+- [Fused SSIM](#fused-ssim)
+- [simple knn](#simple-knn)
 
  
 <br/>
@@ -2420,6 +2422,7 @@ for 사진 in 무작위 순서의 사진 20장:
       - Gradient를 누적시켜서 나중에 적용함
         - 분할, 복사, 제거 등이 1회마다 발생하는것이 아니기 때문
         - 또한 여러 시점마다 다른 사진으로 loss구하기 때문에 여러 시점에서 꾸준히 큰 기울기가 나오는것을 찾으려고함
+          - 포물선 그래프 모양에서 우리가 미분했을때 그 값이 크면, 만약에 3보다 10일경우에 오른쪽으로 조금더 옮긴다는 가정을 하면 기울기가 크기때문에 변화가 크다, 변화가 크다는 것은 LOSS손실이 더 가파르다는것을 의미한다. 3DGS에서 여러 시점에 걸쳐 기울기 크기가 계속 크다면, 이 스플랫의 화면상 위치를 조금만 바꿔도 전체 손실이 크게 달라지는 경우가 많다는 뜻이다. 이걸 그 주변을 더 세밀하게 표현할 필요가 있다는 신호로 보고, 해당 스플랫을 복제하거나 분할할 후보로 삼는다
       - 분할할때 꼭 1개를 2개로 분할하는 것이 아니라 n개로 분할한다
       - 불투명도가 낮아서 제거 할때, 불투명도를 주기적으로 리셋하는 방법도 있음
         - 불투명도를 다시 찾으면서 재사용성을 증가
@@ -2472,6 +2475,84 @@ for 사진 in 무작위 순서의 사진 20장:
 
 ###### [Depth Regularization in 3D Gaussian Splatting](#depth-regularization-in-3d-gaussian-splatting)
 ###### [Top](#top)
+
+<br/>
+<br/>
+
+# Fused SSIM
+  - SSIM 손실 함수를 고속으로 계산하는 최적화된 CUDA 구현입니다
+    - Fully Fused Single-Pass Implementation : 5개의 CUDA 커널을 1개로 통합
+      - 여러 GPU 작업을 한 커널로 묶어서 커널을 실행하는 횟수와 GPU 메모리에서 중간 결과를 쓰고 읽는 비용을 줄인다는 뜻
+        - 기존 방식 : GPU 이미지 → 여러 커널 → 중간 결과를 VRAM에 저장 → 다시 읽어서 SSIM 맵 계산
+        - Fused SSIM : GPU 이미지 → 한 커널 안에서 평균·분산·공분산을 구해 바로 SSIM 맵 계산 → 결과를 VRAM에 저장
+    - 5-8배 빠른 성능: pytorch-msssim 대비 대폭 향상된 속도
+    - 역전파 지원: End-to-end 학습 가능
+      - 최종 이미지에서 계산한 SSIM 손실의 기울기가 그 이미지를 만든 가우시안 파라미터까지 전달된다는 뜻
+    - 메모리 효율성: Shared memory를 최대한 활용하여 global memory 접근 최소화
+
+<br/>
+
+~~~text
+일반적인 SSIM 구현 (pytorch-msssim 등)
+Step 1: Gaussian Blur (커널 1) → global memory write
+Step 2: Mean 계산 (커널 2) → global memory write  
+Step 3: Variance 계산 (커널 3) → global memory write
+Step 4: Covariance 계산 (커널 4) → global memory write
+Step 5: SSIM 공식 적용 (커널 5)
+
+Fused SSIM
+Single Kernel:
+  - Tile 로드 (shared memory)
+  - Horizontal Gaussian blur (shared memory)
+  - Vertical Gaussian blur (shared memory)
+  - Mean/Variance/Covariance 계산 (register)
+  - SSIM 계산
+  - 결과 출력
+→ 단 1개의 CUDA 커널, 중간 단계에서 global memory 접근 없음
+~~~
+
+###### [Fused SSIM](#fused-ssim)
+###### [Top](#top)
+
+<br/>
+<br/>
+
+# simple knn
+  - 3DGS의 커스텀 CUDA 확장 중 하나
+  - COLMAP 점마다 가우시안을 하나씩 놓을 때, 처음 크기를 어떻게 정할지에 대한것
+
+<br/>
+
+~~~text
+1.가까운 세 점의 거리로 시작 크기를 정한다
+distCUDA2 결과    (1² + 2² + 2²) / 3 = 3
+실제 초기 크기    √3 ≈ 1.73
+세 축의 크기     (1.73, 1.73, 1.73)
+
+2. 가까운 세 점을 찾는 데 Morton 정렬을 사용
+점의 인덱스를 Morton 순서로 정렬하면 공간상 가까운 점들이 목록에서도 가까이 모이는 경향이 있다.
+이 목록을 최대 1,024개씩 묶고, 각 묶음을 감싸는 바운딩 박스를만든다
+
+목록에서 바로 앞뒤에 있는 점을 먼저 살펴보고, 세 번째로 가까운 후보의 거리를 기준으로 잡는다.
+각 박스까지의 최소 거리를 검사해서, 세 번째 후보가 거리 3에 있고 어떤 박스의 가장 가까운 부분도 거리 10이라면,
+그 안의 점들은 전부 건너뛴다.
+비교의 횟수를 줄일 수 있다
+
+초기화 단계에서 한 번만 실행한다
+~~~
+
+
+
+###### [simple knn](#simple-knn)
+###### [Top](#top)
+
+
+
+
+
+
+
+
 
 
 
