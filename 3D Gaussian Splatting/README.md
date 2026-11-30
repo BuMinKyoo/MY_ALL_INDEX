@@ -2668,7 +2668,47 @@ LPIPS
 <br/>
 
 # 특이값 분해(SVD)
-  - 
+  - 상세한 설명 보다는 코드정도를 이해할수 있는 정도로만 설명해야 할거 같음..
+
+<br/>
+
+~~~text
+카메라 2개로 삼각측량을 해서 3d점의 위치를 알아 낼때
+
+Ax = 0인 해를 구하려고 한다
+
+3D 점을 두 카메라에 투영하면 각 사진에서 관측한 좌표와 같아야 한다.
+이 조건을 정리하면 카메라마다 가로·세로 식이 두 개씩 나온다.
+네 식을 모두 ‘계산식 = 0’ 형태로 만들고, 각 식의 계수를 A의 한 행에 넣는다.
+구할 점을 x = [X, Y, Z, W]ᵀ로 두면 네 식을 한꺼번에 Ax = 0으로 쓸 수 있다.
+
+여기서 우리는 Ax = 0을 만족하는 x를 구해야하는데, x를 구하지 않고 ,A를 svd로 분해하고, V의 마지막열을 구하게 된다
+
+x = 0은 항상 성립하므로, 길이가 1인 x 중에서 Ax가 가장 작아지는 방향을 찾는다.
+A를 SVD로 분해하면 A = UΣVᵀ가 된다.
+V의 각 열에 A를 곱한 결과의 길이가 그 열에 대응하는 특이값이다.
+특이값은 큰 순서대로 놓이므로, V의 마지막 열이 Ax를 가장 작게 만드는 x다.
+가장 작은 특이값이 0이면 Ax = 0을 정확히 만족한다.
+
+따라서,
+
+
+// src/colmap/geometry/triangulation.cc
+Eigen::Matrix4d A;
+A.row(0) = cam_point1(0) * cam1_from_world.row(2) - cam1_from_world.row(0);
+A.row(1) = cam_point1(1) * cam1_from_world.row(2) - cam1_from_world.row(1);
+A.row(2) = cam_point2(0) * cam2_from_world.row(2) - cam2_from_world.row(0);
+A.row(3) = cam_point2(1) * cam2_from_world.row(2) - cam2_from_world.row(1);
+
+const Eigen::JacobiSVD<Eigen::Matrix4d> svd(A, Eigen::ComputeFullV);
+*xyz = svd.matrixV().col(3).hnormalized();  // V의 4번째(마지막) 열
+
+이런 코드에서도 Ax = 0 에서 x를 구하지 않고, A를 svd해서 마지막 열을 구해서 답을 가져가게 된다
+
+svd.matrixV().col(3)   → 해 x = [X, Y, Z, W]를 꺼냄
+.hnormalized()         → W로 나눠 [X/W, Y/W, Z/W]를 구함
+*xyz                   → 최종 3D 좌표를 저장
+~~~
 
 
 
