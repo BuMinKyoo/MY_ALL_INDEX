@@ -20,7 +20,6 @@
   - [Sparse Adam Optimizer](#sparse-adamoptimizer)
   - [Evaluation Metrics](#evaluation-metrics)
 - [COLMAP, 다중시점 기하학 (Multiview Geometry)](#colmap-다중시점-기하학-multiview-geometry)
-- [특이값 분해(SVD)](#특이-분해svd)
 
  
 <br/>
@@ -2906,6 +2905,48 @@ K를 나중에 확보 → F에서 E로 변환
 
 <br/>
 
+  - 특이값 분해(SVD)
+~~~text
+
+카메라 2개로 삼각측량을 해서 3d점의 위치를 알아 낼때
+
+Ax = 0인 해를 구하려고 한다
+
+3D 점을 두 카메라에 투영하면 각 사진에서 관측한 좌표와 같아야 한다.
+이 조건을 정리하면 카메라마다 가로·세로 식이 두 개씩 나온다.
+네 식을 모두 ‘계산식 = 0’ 형태로 만들고, 각 식의 계수를 A의 한 행에 넣는다.
+구할 점을 x = [X, Y, Z, W]ᵀ로 두면 네 식을 한꺼번에 Ax = 0으로 쓸 수 있다.
+
+여기서 우리는 Ax = 0을 만족하는 x를 구해야하는데, x를 구하지 않고 ,A를 svd로 분해하고, V의 마지막열을 구하게 된다
+
+x = 0은 항상 성립하므로, 길이가 1인 x 중에서 Ax가 가장 작아지는 방향을 찾는다.
+A를 SVD로 분해하면 A = UΣVᵀ가 된다.
+V의 각 열에 A를 곱한 결과의 길이가 그 열에 대응하는 특이값이다.
+특이값은 큰 순서대로 놓이므로, V의 마지막 열이 Ax를 가장 작게 만드는 x다.
+가장 작은 특이값이 0이면 Ax = 0을 정확히 만족한다.
+
+따라서,
+
+
+// src/colmap/geometry/triangulation.cc
+Eigen::Matrix4d A;
+A.row(0) = cam_point1(0) * cam1_from_world.row(2) - cam1_from_world.row(0);
+A.row(1) = cam_point1(1) * cam1_from_world.row(2) - cam1_from_world.row(1);
+A.row(2) = cam_point2(0) * cam2_from_world.row(2) - cam2_from_world.row(0);
+A.row(3) = cam_point2(1) * cam2_from_world.row(2) - cam2_from_world.row(1);
+
+const Eigen::JacobiSVD<Eigen::Matrix4d> svd(A, Eigen::ComputeFullV);
+*xyz = svd.matrixV().col(3).hnormalized();  // V의 4번째(마지막) 열
+
+이런 코드에서도 Ax = 0 에서 x를 구하지 않고, A를 svd해서 마지막 열을 구해서 답을 가져가게 된다
+
+svd.matrixV().col(3)   → 해 x = [X, Y, Z, W]를 꺼냄
+.hnormalized()         → W로 나눠 [X/W, Y/W, Z/W]를 구함
+*xyz                   → 최종 3D 좌표를 저장
+~~~
+
+<br/>
+
   - 위의 내용까지는 Two-View Geometry를 이해하기 위한 지식들
   - 아래 부터는 실제로 2단계 이후에 어떻게 진행되는지를 적었다
 
@@ -2964,7 +3005,7 @@ K를 나중에 확보 → F에서 E로 변환
 
 <br/>
 
-  - 4.삼각층량하기
+  - 4.삼각측량하기
     - 두 카메라가 같은 방향을 보고, A는 (0, 0, 0), B는 (1, 0, 0)에 있다고 할때
     - A7 (0.4, 0.2) 는 카메라 A에서 출발해 가상 사진 평면의 (0.4, 0.2, 1)을 지나는 방향이다. 이 방향으로 깊이 Z만큼 가면 (0.4Z, 0.2Z, Z)에 도달
     - B12 (0.2, 0.2)는 카메라 B에서 출발해 가상 사진 평면의 (0.2, 0.2, 1)을 지나는 방향이다. 같은 월드 좌표로 적으면 B의 출발점이 오른쪽으로 1만큼 떨어져 있으므로 (1 + 0.2Z, 0.2Z, Z)에 도달한다
@@ -2984,7 +3025,7 @@ K를 나중에 확보 → F에서 E로 변환
 
   - 5.Incremental Reconstruction
     - 사진 A와 B로 만든 작은 3D 지도를 발판 삼아, 사진 C·D·E를 하나씩 붙여 가는 과정
-    - PnP (Perspective-n-Point)
+    - PnP (Perspective-n-Point)란?
       - 사진 C의 카메라 포즈를 구해 기존 3D 지도에 붙이는 단계
       - A와 B로 코끝의 3D 위치 (2, 1, 5)를 구했으니, 이제 그 점이 C의 어디에 찍혔는지 보고 C를 어디에 두고 어느 방향으로 향하게 해야 그 사진이 나오는지 계산
       - 왜 E행렬이 아니라 PnP를 사용하는가?
@@ -3000,62 +3041,28 @@ K를 나중에 확보 → F에서 E로 변환
           - Scale	: 기존 모델과 일치
           - 용도 : 3번째 카메라부터
           - 좌표계 :	기존 좌표계에 통합
+        -  우리가 처음에 사진2장으로 부터 특징점을 얻어 매칭한 점에서 E를구해서 카메라 위치를 구하고 삼각측량해서 Z를 구한건데, 3D점은 이 두 좌표의 절대값을 구할수 없고 상대값만을 알수가 있다, 왜냐면 카메라 사이 거리와 장면의 크기를 같은 비율로 바꿔도 두 사진에 찍히는 좌표가 같기 때문에,
+        -  따라서 해당 스케일의 문제를 해결하기 위해서 3번째 점에서는 E보다는 PnP를 사용한다
+        -  | B의 위치 | 삼각측량한 코끝 | 사진 A에서 | 사진 B에서 |
+        -  | (1, 0, 0) | (2, 1, 5)  | (0.4, 0.2) | (0.2, 0.2) |
+        -  | (2, 0, 0) | (4, 2, 10) | (0.4, 0.2) | (0.2, 0.2) |
+    - PnP과정
+      - A-B에서 이미 삼각측량한 점을 가지고, 사진 C에 맞는 특징점을 매칭한다
+      - A-B에서 삼각측량한 3D점 3개로 삼각형을 만들고, 그 삼각형이 사진 C에서 관측된 모양대로 보이려면 카메라 C가 어디에서 어느 방향을 봐야 하는지 구한다(P3P과정)
+        - 이때 AB의 3D 점 3개는 C에서 특이점 쌍이 매칭된 점3개이다. 이상황에서 C의 점 3개는 2D에 있지만 이것을 3D방향으로 회전하고 돌리고 이동시켜서, 두 3D삼각형을 겹친다. 얼마나 돌렸는지가 C의 방향이고, C 좌표계의 원점이 지도 어디로 옮겨졌는지가 C의 위치가 된다
 
+<br/>
 
-
-
+  - 6.Bundle Adjustment(BA)
+    - 모든 카메라 포즈와 모든 3D 점을 동시에 최적화
+    - PnP와 Triangulation은 각각 독립적으로 계산됨:
+      - PnP: "3D 점 좌표가 정확하다"고 가정 → 카메라 포즈 계산
+      - Triangulation: "카메라 포즈가 정확하다"고 가정 → 3D 점 계산
+      - 문제: 둘 다 약간의 오차가 있음!, 이미지를 추가할수록 오차가 누적됨
+      - BA: 모든 것을 동시에 고려하여 "전체적으로 가장 일관된" 해를 찾음
 
 
 ###### [COLMAP 다중시점 기하학 (Multiview Geometry)](#colmap-다중시점-기하학-multiview-geometry)
-###### [Top](#top)
-
-<br/>
-<br/>
-
-# 특이값 분해(SVD)
-  - 상세한 설명 보다는 코드정도를 이해할수 있는 정도로만 설명해야 할거 같음..
-
-<br/>
-
-~~~text
-카메라 2개로 삼각측량을 해서 3d점의 위치를 알아 낼때
-
-Ax = 0인 해를 구하려고 한다
-
-3D 점을 두 카메라에 투영하면 각 사진에서 관측한 좌표와 같아야 한다.
-이 조건을 정리하면 카메라마다 가로·세로 식이 두 개씩 나온다.
-네 식을 모두 ‘계산식 = 0’ 형태로 만들고, 각 식의 계수를 A의 한 행에 넣는다.
-구할 점을 x = [X, Y, Z, W]ᵀ로 두면 네 식을 한꺼번에 Ax = 0으로 쓸 수 있다.
-
-여기서 우리는 Ax = 0을 만족하는 x를 구해야하는데, x를 구하지 않고 ,A를 svd로 분해하고, V의 마지막열을 구하게 된다
-
-x = 0은 항상 성립하므로, 길이가 1인 x 중에서 Ax가 가장 작아지는 방향을 찾는다.
-A를 SVD로 분해하면 A = UΣVᵀ가 된다.
-V의 각 열에 A를 곱한 결과의 길이가 그 열에 대응하는 특이값이다.
-특이값은 큰 순서대로 놓이므로, V의 마지막 열이 Ax를 가장 작게 만드는 x다.
-가장 작은 특이값이 0이면 Ax = 0을 정확히 만족한다.
-
-따라서,
-
-
-// src/colmap/geometry/triangulation.cc
-Eigen::Matrix4d A;
-A.row(0) = cam_point1(0) * cam1_from_world.row(2) - cam1_from_world.row(0);
-A.row(1) = cam_point1(1) * cam1_from_world.row(2) - cam1_from_world.row(1);
-A.row(2) = cam_point2(0) * cam2_from_world.row(2) - cam2_from_world.row(0);
-A.row(3) = cam_point2(1) * cam2_from_world.row(2) - cam2_from_world.row(1);
-
-const Eigen::JacobiSVD<Eigen::Matrix4d> svd(A, Eigen::ComputeFullV);
-*xyz = svd.matrixV().col(3).hnormalized();  // V의 4번째(마지막) 열
-
-이런 코드에서도 Ax = 0 에서 x를 구하지 않고, A를 svd해서 마지막 열을 구해서 답을 가져가게 된다
-
-svd.matrixV().col(3)   → 해 x = [X, Y, Z, W]를 꺼냄
-.hnormalized()         → W로 나눠 [X/W, Y/W, Z/W]를 구함
-*xyz                   → 최종 3D 좌표를 저장
-~~~
-
-###### [특이값 분해(SVD)](#특이-분해svd)
 ###### [Top](#top)
 
 
