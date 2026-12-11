@@ -3061,6 +3061,78 @@ svd.matrixV().col(3)   → 해 x = [X, Y, Z, W]를 꺼냄
       - 문제: 둘 다 약간의 오차가 있음!, 이미지를 추가할수록 오차가 누적됨
       - BA: 모든 것을 동시에 고려하여 "전체적으로 가장 일관된" 해를 찾음
 
+<br/>
+
+  - COLMAP 실행 후 구조
+
+~~~text
+vaultboy/
+├── input/                          # 원본 이미지 (사용자 준비)
+├── images/                         # ⭐ Undistorted 이미지 (학습에 사용)
+├── sparse/                         # ⭐ 최종 COLMAP 재구성 (학습에 사용)
+│   └── 0/
+│       ├── cameras.bin            # 카메라 내부 파라미터
+│       ├── images.bin             # 카메라 외부 파라미터 (포즈)
+│       └── points3D.bin           # 초기 3D 포인트 클라우드
+├── distorted/                     # ⚙️ COLMAP 중간 결과물
+│   ├── database.db               # Feature 매칭 DB
+│   └── sparse/
+│       └── 0/
+│           ├── cameras.bin        # 렌즈 왜곡 포함된 카메라
+│           ├── images.bin
+│           ├── points3D.bin
+│           └── project.ini
+├── stereo/                        # COLMAP dense reconstruction용
+├── run-colmap-geometric.sh
+└── run-colmap-photometric.sh
+
+
+원본 사진 82장
+  ↓ 특징점 추출과 사진 매칭
+distorted/database.db
+  ↓ 카메라 위치·방향과 3D 점 계산
+distorted/sparse/0/
+  ↓ 원본 사진의 렌즈 왜곡 보정
+images/ + sparse/0/
+  ├─ 지금 할 작업 → 3DGS 학습
+  └─ 별도 작업 → COLMAP 밀집 재구성 → stereo/에 깊이·법선 맵
+
+
+
+COLMAP 3.10 기준 하이퍼파라미터
+
+1. 특징점 추출
+   SiftExtraction.max_image_size     기본값 3200
+   특징점을 찾을 때 사용할 이미지의 최대 변 길이.
+   원본이 4000×3000이면 전체를 3200×2400으로 줄여서 처리한다.
+
+   SiftExtraction.peak_threshold     기본값 약 0.0067
+   낮추면 대비가 약한 부분에서도 특징점 후보를 더 많이 찾는다.
+
+2. 사진 매칭
+   SiftMatching.max_ratio            기본값 0.8
+   높이면 가장 유사한 후보와 두 번째 후보가 비슷해도 매칭을 허용한다.
+   후보가 늘어나는 만큼 잘못된 매칭도 늘 수 있다.
+
+   SiftMatching.guided_matching      기본값 0
+   1로 설정하면 기하 검증에서 구한 관계로 같은 두 사진을 다시 매칭한다.
+   기본 기하 검증은 0에서도 실행된다.
+
+3. 카메라 포즈 등록
+   Mapper.abs_pose_min_num_inliers   기본값 30
+   새 사진을 등록할 때 추정 포즈에 맞는 2D–3D 대응이 최소 30개 필요하다.
+   새 사진의 2D 특징점과 기존에 삼각측량된 3D 점 사이의 대응을 센다.
+   세번째 사진 C를 등록할때
+
+4. 재구성 필터링
+   Mapper.filter_max_reproj_error    기본값 4픽셀
+   3D 점을 사진에 다시 투영한 위치와 실제 관측 위치 사이의 거리를 본다.
+   오차가 4픽셀을 넘는 관측을 걸러낸다.
+~~~
+
+
+
+
 
 ###### [COLMAP 다중시점 기하학 (Multiview Geometry)](#colmap-다중시점-기하학-multiview-geometry)
 ###### [Top](#top)
