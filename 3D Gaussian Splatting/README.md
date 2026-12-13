@@ -2833,17 +2833,24 @@ K 내부 파라미터
 카메라 고유의 특성(K)을 이용하여 해당 물체가 2D 이미지의 어느 픽셀에 찍히는지 계산하는 모델
 
 - 투영 방정식 p = K x [R | t]
-  [u, v, 1]ᵀ ∼ K[R | t] [X, Y, Z, 1]ᵀ
-
   - [R | t]는 월드의 3D 점을 카메라 기준 3D좌표로 바꾼다.
     - R은 좌표축을 카메라의 가로·세로·앞쪽 방향에 맞추는 회전이다.
     - t는 원점을 카메라 중심에 맞추는 데 쓰는 이동값이다.
     - 카메라 좌표 = R × 월드 좌표 + t
+
+  [u, v, 1]ᵀ ∼ K[R | t] [X, Y, Z, 1]ᵀ
+2D 이미지 좌표 = 내부파라미터,외부파라미터 3D월드좌표
+
 ~~~
 
 <br/>
 
 <img width="319" height="118" alt="image" src="https://github.com/user-attachments/assets/6b7f5c42-4f93-4eec-99af-9287ee024d8c" />
+
+<br/>
+<br/>
+
+<img width="334" height="130" alt="image" src="https://github.com/user-attachments/assets/9e1b8f35-8397-49c6-9746-5df6e21349b0" />
 
 <br/>
 <br/>
