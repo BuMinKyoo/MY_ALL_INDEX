@@ -3,7 +3,8 @@
 ###### Top
 
 - [Camera Calibration](#camera-calibration)
-- [Zhang's Calibration](#zhangs-calibration)
+  - [Zhang's Calibration](#zhangs-calibration)
+  - [Lens Distortion](#lens-distortion)
 
 <br/>
 <br/>
@@ -47,6 +48,12 @@ s       : 스케일 계수 (카메라 기준 깊이 Zc)
   - Zhang's Calibration
     - 체커보드와 같은 평면 패턴을 촬영하여 직접 카메라
       내부 파라미터를 추정
+
+<br/>
+
+  - [Zhang's Calibration](#zhangs-calibration)
+
+
 
 ###### [Camera Calibration](#camera-calibration)
 ###### [Top](#top)
@@ -141,8 +148,117 @@ Camera Calibration 완료
 
 
 ###### [Zhang's Calibration](#zhangs-calibration)
-###### [Top](#top)
+###### [Camera Calibration](#camera-calibration)
 
+<br/>
+<br/>
+
+# Lens Distortion
+  - 이상적인 핀홀 카메라 모델에서 예상한 픽셀 위치와 실제 렌즈를 통해 형성되는 픽셀 위치 사이에 체계적인 차이가 발생하는 현상
+  - 발생 원인
+    - 실제 카메라는 빛의 굴절을 이용하는 렌즈를 사용하며, 렌즈는 곡면으로 이루어져 있다. 그래서 물체가 카메라 정면에 있을 때와 카메라 시야 가장자리에 있을 때는 빛이 렌즈에 들어오는 각도와 통과하는 경로가 달라진다.
+    - 렌즈의 곡률, 굴절률, 배치, 조리개 위치 등에 의해, 시야 내 위치에 따라 확대율이 달라질 수 있음
+  - 실제 공간의 직선이 이미지에서 곡선으로 나타날 수 있음
+  - 내부 파라미터 K만으로는 표현하기 어려움
+  - 별도의 왜곡 계수(Distortion Coefficients)가 필요
+  - 대표적인 렌즈 왜곡 종류
+    - Radial Distortion (방사 왜곡)
+    - Tangential Distortion (접선 왜곡)
+
+<br/>
+
+  - Radial Distortion (방사 왜곡)
+~~~text
+// Radial Distortion (방사 왜곡)
+- 왜곡 중심을 기준으로 각 픽셀의 위치가 중심 방향 또는 바깥 방향으로 이동하는 현상
+
+3D 카메라 좌표
+(X, Y, Z)
+    ↓
+정규화 좌표 계산
+x = X/Z
+y = Y/Z
+    ↓
+중심으로부터의 거리 계산
+r² = x² + y²
+    ↓
+방사 왜곡 비율 계산
+L(r) = 1 + k₁r² + k₂r⁴ + k₃r⁶
+-> 1이 있는 이유는 중심 부근에서는 r이 0이 되니까 1만남는데, 원래 좌표 배율유지로 사용
+-> k가 여러개가 필요할수도 있고 하나만 있어도 될 수도 있음 렌즈 왜곡 특성에 따라 다름
+    ↓
+왜곡된 정규화 좌표 계산
+xd = x × L(r)
+yd = y × L(r)
+    ↓
+카메라 내부 파라미터 K 적용
+u = fx × xd + cx
+v = fy × yd + cy
+    ↓
+최종 픽셀 좌표
+
+///////////////////////
+
+// 왜곡 계수 k 계산하기
+
+Zhang's Calibration을 통해 K와 R, t의 초기값을 구했다고 가정하면
+왜곡이 없을경우에, 체커보드의 실제 좌표를 알고 있음으로
+이상적인 픽셀 위치를 계산할 수 있다
+그것을 실제 촬영된 픽셀좌표와 비교해서 찾아낸다
+~~~
+
+<br/>
+
+  - Tangential Distortion(접선 왜곡)
+~~~text
+// 접선 왜곡 발생이유
+-> 이미지 센서의 정렬이 어긋난 경우
+
+        렌즈        이미지 센서
+         )(            ／
+─────────)(───────────／
+         )(          ／
+
+방사 왜곡은 중심을 기준으로 대칭적으로 발생하지만,
+접선 왜곡은 위치와 방향에 따라 비대칭적으로 발생
+
+p₁, p₂
+-> 방사 왜곡의 정도를 k₁, k₂, k₃로 표현했던 것처럼 접선 왜곡의 정도와 방향을 표현하는 두 개의 계수
+- p₁ — 주로 Y축 방향의 비대칭 왜곡에 관계하는 계수
+- p₂ — 주로 X축 방향의 비대칭 왜곡에 관계하는 계수
+
+접선 왜곡 계수 또한 Camera Calibration 과정에서 자동으로 추정되게 된다
+~~~
+
+<br/>
+
+  - Undistortion(왜곡 보정)
+~~~text
+빈 이미지의 픽셀 좌표 선택
+(1360, 340)
+    ↓
+K⁻¹ 적용
+    ↓
+정규화 좌표
+(0.4, -0.2)
+    ↓
+D를 이용하여 왜곡 공식 적용
+    ↓
+왜곡된 정규화 좌표
+(0.38, -0.19)
+    ↓
+K 적용
+    ↓
+왜곡된 실제 촬영 원본 이미지의 픽셀 좌표 확보
+(1340, 350)
+    ↓
+해당 위치의 RGB 값을 가져옴
+    ↓
+빈 이미지의 (1360, 340)에 저장
+~~~
+
+###### [Lens Distortion](#lens-distortion)
+###### [Camera Calibration](#camera-calibration)
 
 
 
