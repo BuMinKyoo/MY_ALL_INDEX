@@ -51,9 +51,69 @@ s       : 스케일 계수 (카메라 기준 깊이 Zc)
 
 <br/>
 
+~~~text
+double rms = cv::calibrateCamera(
+    objectPoints,
+    imagePoints,
+    imageSize,
+    K,
+    D,
+    rvecs,
+    tvecs,
+    cv::noArray(),
+    cv::noArray(),
+    errors
+);
+
+
+[매개변수 정리]
+- 입력 (Input)
+  objectPoints  : 사진별 체커보드의 실제 3D 월드 좌표
+  imagePoints   : 사진별 검출된 2D 픽셀 좌표
+  imageSize     : 원본 이미지 해상도
+
+- 출력 (Output)
+  K             : 카메라 내부 파라미터
+                  (fx, fy, cx, cy)
+
+  D             : 렌즈 왜곡 계수
+                  (k₁, k₂, p₁, p₂, k₃)
+
+  rvecs         : 사진별 회전 벡터 (외부 파라미터)
+  tvecs         : 사진별 이동 벡터 (외부 파라미터)
+
+  cv::noArray() : 내부 파라미터 추정 표준편차 출력 생략
+  cv::noArray() : 외부 파라미터 추정 표준편차 출력 생략
+
+  errors        : 사진별 재투영 RMS 오차 (단위 : pixel)
+
+- 반환값 (Return)
+  rms           : 전체 재투영 RMS 오차 (단위 : pixel)
+
+
+[calibrateCamera() 내부 동작 과정]
+
+체커보드의 3D 월드 좌표와 2D 픽셀 좌표 입력
+    ↓
+사진별 Homography Matrix H 계산
+    ↓
+여러 H를 이용하여 내부 파라미터 K 초기값 추정
+    ↓
+K와 평면 대응 관계를 이용하여
+사진별 외부 파라미터 R, t 초기값 추정
+    ↓
+렌즈 왜곡 계수 D를 포함하여
+재투영 오차가 최소화되도록 K, D, R, t 전체 최적화
+    ↓
+최적화된 결과를 출력 매개변수에 저장
+    ↓
+전체 재투영 RMS 오차 반환
+~~~
+
+<br/>
+
   - [Zhang's Calibration](#zhangs-calibration)
-
-
+  - [Lens Distortion](#lens-distortion)
 
 ###### [Camera Calibration](#camera-calibration)
 ###### [Top](#top)
