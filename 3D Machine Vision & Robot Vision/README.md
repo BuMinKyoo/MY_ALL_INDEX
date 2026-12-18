@@ -5,6 +5,8 @@
 - [Camera Calibration](#camera-calibration)
   - [Zhang's Calibration](#zhangs-calibration)
   - [Lens Distortion](#lens-distortion)
+- [Stereo Vision](#stereo-vision)
+
 
 <br/>
 <br/>
@@ -112,8 +114,8 @@ K와 평면 대응 관계를 이용하여
 
 <br/>
 
-  - [Zhang's Calibration](#zhangs-calibration)
-  - [Lens Distortion](#lens-distortion)
+  - [Camera Calibration](#camera-calibration)
+  - [Top](#top)
 
 ###### [Camera Calibration](#camera-calibration)
 ###### [Top](#top)
@@ -319,6 +321,79 @@ K 적용
 
 ###### [Lens Distortion](#lens-distortion)
 ###### [Camera Calibration](#camera-calibration)
+
+<br/>
+<br/>
+
+# Stereo Vision
+
+~~~text
+// Stereo Vision
+  - 서로 다른 위치에서 촬영한 두 이미지를 이용하여 물체의 깊이(Depth)를 구하는 기술
+  - 사람이 두 눈을 이용해서 거리감을 느끼는 것과 같은 원리
+  - 삼각측량(Triangulation)을 기반으로 한다.
+  - 두 카메라 사이의 실제 거리를 알고 있기 때문에 물체의 실제 깊이를 구할 수 있다.
+  - Stereo Vision의 기본 원리
+    - 손가락을 얼굴 앞에 두고 왼쪽 눈과 오른쪽 눈을 번갈아 감아 보면, 손가락의 위치가 다르게 보인다
+    - 손가락이 가까이 있으면 위치 변화가 크게 보인다.
+    - 손가락이 멀리 있으면 위치 변화가 작게 보인다.
+    - 이러한 두 이미지 사이의 위치 차이를 시차(Disparity)라고 한다.
+
+
+COLMAP과 Stereo Vision의 차이
+COLMAP에서는 실제 카메라 사이의 거리를 알지 못하기 때문에
+두 카메라 사이의 거리를 임의로 1로 설정하여 3D 공간을 복원할 수 있다.
+카메라 사이의 거리 1이 실제로 1m인지, 10cm인지 알 수 없다.
+Stereo Vision에서는 두 카메라 사이의 실제 거리를 알고 시작한다 == Baseline
+
+Stereo Vision의 기본 깊이 계산 공식
+     fx × B
+Z = ────────
+        d
+
+Z  : 물체의 깊이(Depth)
+fx : 픽셀 단위 초점거리
+B  : 두 카메라 사이의 실제 거리(Baseline)
+d  : 시차(Disparity)
+d = uL - uR
+
+d  : Disparity(시차)
+uL : 왼쪽 이미지의 x 픽셀 좌표
+uR : 오른쪽 이미지의 x 픽셀 좌표
+
+왼쪽 카메라 투영공식
+uL = fx × (X / Z) + cx
+오른쪽 카메라 투영공식
+uR = fx × ((X - B) / Z) + cx
+
+이 두식을 빼서 시차를 구하는과정에서
+     fx × B
+Z = ────────
+        d
+이 식을 정립 할 수 있다
+~~~
+  
+
+
+
+
+
+
+  - [Stereo Vision](#stereo-vision)
+  - [Top](#top)
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
