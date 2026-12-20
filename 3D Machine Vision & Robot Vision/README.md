@@ -6,12 +6,9 @@
   - [Zhang's Calibration](#zhangs-calibration)
   - [Lens Distortion](#lens-distortion)
 - [Stereo Vision](#stereo-vision)
-  - [Stereo Calibration](#stereo-calibration)
-  - [Stereo Rectification](#stereo-rectification)
+  - [Stereo Calibration & Rectification](#stereo-calibration--rectification)
   - [Stereo Matching](#stereo-matching)
-  - [StereoBM & StereoSGBM](#stereobm--stereosgbm)
-  - [Disparity Map & Depth Map](#disparity-map--depth-map)
-  - [Point Cloud Generation](#point-cloud-generation)
+  - [3D Reconstruction](#3d-reconstruction)
 - [COLMAP / Camera Calibration / Stereo Calibration 비교](#colmap--camera-calibration--stereo-calibration-비교)
 
 
@@ -414,14 +411,11 @@ Z = ────────
 이 식을 정립 할 수 있다
 ~~~
 
-  - [Stereo Calibration](#stereo-calibration)
-  - [Stereo Rectification](#stereo-rectification)
-  - [Stereo Matching](#stereo-matching)
-  - [StereoBM & StereoSGBM](#stereobm--stereosgbm)
-  - [Disparity Map & Depth Map](#disparity-map--depth-map)
-  - [Point Cloud Generation](#point-cloud-generation)
-
 <br/>
+
+  - [Stereo Calibration & Rectification](#stereo-calibration--rectification)
+  - [Stereo Matching](#stereo-matching)
+  - [3D Reconstruction](#3d-reconstruction)
 
 ###### [Stereo Vision](#stereo-vision)
 ###### [Top](#top)
@@ -429,9 +423,10 @@ Z = ────────
 <br/>
 <br/>
 
-# Stereo Calibration
-  - Camera Calibration 은 카메라가 1대이지만, Stereo Calibration 은 카메라 2대를 1대처럼 묶어놓고 움직인다고 보면 된다
-  - 그래서, 각카메라와 물체의 R, T가 아니라 두 카메라 사이의 상대적인 R, T를 구한다
+# Stereo Calibration & Rectification
+  - Stereo Calibration
+    - Camera Calibration 은 카메라가 1대이지만, Stereo Calibration 은 카메라 2대를 1대처럼 묶어놓고 움직인다고 보면 된다
+    - 그래서, 각카메라와 물체의 R, T가 아니라 두 카메라 사이의 상대적인 R, T를 구한다
 
 <br/>
 
@@ -550,17 +545,192 @@ t = t_R - R × t_L
    2차원에서 1차원으로 줄일 수 있다.
 ~~~
 
-###### [Stereo Calibration](#stereo-calibration)
-###### [Stereo Vision](#stereo-vision)
-
+  - Stereo Rectification
+    - 두 카메라에서 촬영한 이미지를 기하학적으로 변환하여, 동일한 물체의 대응점이 두 이미지에서 같은 가로줄에 위치하도록 정렬하는 과정
+    - 두 카메라가 동일한 방향을 바라보고 수평으로 배치되어 있는 환경을 수학적으로 만들어 주는 과정
+    - 이미지를 정렬하여 동일한 물체의 대응점이 같은 y 좌표를 가지도록 만드는 것
+    - 왜 이미지를 수평으로 정렬해야 하는가?
+      - 대응점을 쉽게 찾기 위해서
+      - 간단한 깊이 계산 공식을 사용하기 위해서
 
 <br/>
+
+  - 두 카메라 사이의 R, t를 이용해서 어떻게 정렬하는가
+~~~text
+Stereo Calibration 을 통해 확보한 정보
+
+K₁, D₁ : 왼쪽 카메라 내부 파라미터 및 왜곡 계수
+K₂, D₂ : 오른쪽 카메라 내부 파라미터 및 왜곡 계수
+
+R      : 두 카메라 사이의 상대적인 회전
+t      : 두 카메라 사이의 상대적인 이동
+
+Baseline = ||t||
+
+1. 두 카메라의 회전 방향을 일치시킨다
+-> 두 카메라 사이의 회전 관계인 R을 통해서 두 카메라의 방향을 중간 방향으로 맞출 수 있다
+2. 두 카메라 사이의 Baseline을 X축으로 설정한다
+-> 두 카메라의 회전을 중간으로 맞춰도 설치 높이가 다르거나 앞뒤로 다를수 있기 때문에,
+-> 이동 백터 t를 통해서 좌표계의 x축을 재 설정 한다
+-> t를 보고 x축을 얼마나 회전해야 할지 회전행열을 구한다
+-> 이렇게 하면 두 카메라가 수평으로 배치된 것처럼 표한할 수 있다
+
+[기존 좌표축]
+        Y
+        ↑
+        │                 ● Camera R
+        │               /
+        │             /
+        │           /
+        ●────────────────────→ X
+     Camera L
+
+[새로운 좌표축]
+                         ● Camera R
+                       /   ↗ 새로운 X축
+                     /
+                   /
+                 /
+        Camera L ●
+
+3. 새로운 카메라 내부 파라미터 설정
+-> 카메라 방향을 일치시켰더라도,
+-> 두 카메라의 초점거리와 주점이 다르면 픽셀 좌표가 달라질 수 있다
+
+이렇게 3가지를 거치게 되면, y좌표가 동일해진다
+~~~
+
 <br/>
 
-# Stereo Rectification
+  - Stereo Rectification 에서 얻는것
+~~~text
+R₁, R₂, P₁, P₂, Q 행렬을 얻게 된다
+
+R  : 실제 왼쪽 카메라 → 실제 오른쪽 카메라의 회전 관계
+R₁ : 실제 왼쪽 카메라 → 가상 왼쪽 카메라의 회전 관계
+R₂ : 실제 오른쪽 카메라 → 가상 오른쪽 카메라의 회전 관계
+
+s[u, v, 1]ᵀ = K[R | t][X, Y, Z, 1]ᵀ 에서
+P = K[R | t]
+따라서
+s[u, v, 1]ᵀ = P[X, Y, Z, 1]ᵀ
+P₁과 P₂는 정렬이 완료된 가상 카메라에서 사용하는 투영 행렬이다
+-> P안에 있는 K는 새롭게 설정된 가상 카메라의 내부 파라미터 K가 들어있다
 
 
-###### [Stereo Rectification](#stereo-rectification)
+
+<Q에 대한 설명>
+체커보드로 내부파라미터 k를 구했고, 카메라 각각의 ,r,t를 구해놓아서
+카메라가 월드 좌표 어디에 있는지 찾아 놓았을 때,
+그 상태에서 물체를 놧을때도 지금 가지고 있는 정보로 사실 삼각측량을 할 수 는 있음
+왜냐하면 카메라의 k를 알고, 월드좌표를 알고, 각각 카메라에서 찍은 2d좌표를 알고 있으니까
+이건 colmap에서 배운 기하학 방법
+
+하지만,
+Stereo Vision에서 한것은,
+- 카메라 내부 파라미터 K
+- 카메라 사이의 상대적인 R, t
+- Baseline
+이걸 통해서도 더 쉽게 물체의 3d 점을 찾을수 있음
+
+STEP 1. 시차 구하기
+STEP 2. 깊이 구하기
+STEP 3. 물체의 3D 좌표 구하기
+
+Q는 여기서 2,3을 함께 행렬로 묶어 놓은 것
+
+[직접 공식을 이용하는 방법]
+u, v, d
+    ↓
+Z = fx × B / d
+    ↓
+X = (u - cx) × Z / fx
+Y = (v - cy) × Z / fy
+    ↓
+(X, Y, Z)
+
+[Q 행렬을 이용하는 방법]
+u, v, d
+    ↓
+Q 행렬 곱셈
+    ↓
+W로 나누기
+    ↓
+(X, Y, Z)
+~~~
+
+<br/>
+
+  - 실제 이미지의 픽셀은 어떻게 이동시키는가
+~~~text
+정렬된 빈 이미지의 픽셀 좌표 선택
+    ↓
+새로운 내부 파라미터 K'⁻¹ 적용
+    ↓
+가상 카메라 기준 정규화 좌표 획득
+    ↓
+Rectification 회전 행렬의 역변환
+    ↓
+원래 카메라 기준 광선 방향 획득
+    ↓
+Z로 나누어 정규화
+    ↓
+기존 왜곡 계수 D를 이용하여 왜곡 공식 적용
+    ↓
+기존 내부 파라미터 K 적용
+    ↓
+실제 촬영 원본 이미지의 픽셀 좌표 확보
+    ↓
+해당 위치의 RGB 값을 가져옴
+    ↓
+정렬된 빈 이미지에 저장
+~~~
+
+<br/>
+
+  - 삼각측량 비교
+~~~text
+일반적인 삼각측량 (Triangulation)
+
+알고 있는 정보
+- K₁, K₂
+- R₁, t₁ (월드 → 왼쪽 카메라)
+- R₂, t₂ (월드 → 오른쪽 카메라)
+- 각 이미지에서 사과의 픽셀 좌표
+    ↓
+두 카메라의 광선을 월드 좌표계로 변환
+    ↓
+삼각측량
+    ↓
+사과의 3D 월드 좌표 확보
+
+/////////////////////////////////
+/////////////////////////////////
+
+Stereo Rectification을 이용한 삼각측량
+
+K₁, K₂, D₁, D₂
+두 카메라 사이의 상대적인 R, t
+Baseline = ||t||
+    ↓
+Stereo Rectification
+    ↓
+수평 정렬된 이미지 확보
+    ↓
+STEP 1. 시차 구하기
+d = uL - uR
+    ↓
+STEP 2. 깊이 구하기
+Z = fx × B / d
+    ↓
+STEP 3. 3D 좌표 구하기
+X = (u - cx) × Z / fx
+Y = (v - cy) × Z / fy
+    ↓
+물체의 3D 좌표 확보
+~~~
+
+###### [Stereo Calibration & Rectification](#stereo-calibration--rectification)
 ###### [Stereo Vision](#stereo-vision)
 
 <br/>
@@ -569,54 +739,24 @@ t = t_R - R × t_L
 # Stereo Matching
 
 
+
+
 ###### [Stereo Matching](#stereo-matching)
 ###### [Stereo Vision](#stereo-vision)
 
 <br/>
 <br/>
 
-# StereoBM & StereoSGBM
+# 3D Reconstruction
 
-###### [StereoBM & StereoSGBM](#stereobm--stereosgbm)
+
+
+
+###### [3D Reconstruction](#3d-reconstruction)
 ###### [Stereo Vision](#stereo-vision)
 
-
 <br/>
 <br/>
-
-# Disparity Map & Depth Map
-
-###### [Disparity Map & Depth Map](#disparity-map--depth-map)
-###### [Stereo Vision](#stereo-vision)
-
-
-<br/>
-<br/>
-
-# Point Cloud Generation
-
-###### [Point Cloud Generation](#point-cloud-generation)
-###### [Stereo Vision](#stereo-vision)
-
-
-<br/>
-<br/>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 # COLMAP / Camera Calibration / Stereo Calibration 비교
 
