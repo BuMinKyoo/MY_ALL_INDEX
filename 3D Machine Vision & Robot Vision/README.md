@@ -10,6 +10,9 @@
   - [Stereo Matching](#stereo-matching)
   - [3D Reconstruction](#3d-reconstruction)
 - [COLMAP / Camera Calibration / Stereo Calibration 비교](#colmap--camera-calibration--stereo-calibration-비교)
+- [Structured Light](#structured-light)
+  - [Gray Code](#gray-code)
+  - [Phase Shifting](#phase-shifting)
 
 
 
@@ -1580,6 +1583,48 @@ Stereo Calibration
 
 ###### [COLMAP / Camera Calibration / Stereo Calibration 비교](#colmap--camera-calibration--stereo-calibration-비교)
 ###### [Top](#top)
+
+<br/>
+<br/>
+
+# Structured Light
+
+  - [Gray Code](#gray-code)
+  - [Phase Shifting](#phase-shifting)
+
+
+###### [Structured Light](#structured-light)
+###### [Top](#top)
+
+<br/>
+<br/>
+
+# Gray Code
+
+
+
+###### [Gray Code](#gray-code)
+###### [Structured Light](#structured-light)
+
+<br/>
+<br/>
+
+# Phase Shifting
+
+
+
+###### [Phase Shifting](#phase-shifting)
+###### [Structured Light](#structured-light)
+
+
+
+
+
+
+
+
+
+
 
 
 
