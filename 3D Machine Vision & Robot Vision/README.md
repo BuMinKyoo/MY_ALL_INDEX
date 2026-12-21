@@ -1119,8 +1119,40 @@ StereoSGBM
 <br/>
 
 # 3D Reconstruction
+  - Disparity Map
+    - 왼쪽 이미지의 각 픽셀에 대응하는 시차값을 저장한 2차원 행렬
 
+~~~text
+// Disparity Map 생성 과정
 
+Stereo Rectification 완료
+    ↓
+StereoSGBM 실행
+    ↓
+Matching Cost 계산 및 여러 방향으로 누적
+    ↓
+최적의 정수 단위 Disparity 선택
+    ↓
+Quadratic Interpolation
+서브픽셀 단위의 Disparity 추정
+    ↓
+Fixed-point 방식으로 표현
+소수 부분 4bit 사용
+    ↓
+CV_16SC1 형태의 Disparity Map 생성
+    ↓
+CV_32FC1으로 변환하면서 16으로 나누기
+    ↓
+실제 픽셀 단위의 Disparity Map 확보
+    ↓
+유효하지 않은 Disparity 제외
+    ↓
+Depth Map 생성 준비 완료
+~~~
+
+<br/>
+
+  - Depth Map
 
 
 ###### [3D Reconstruction](#3d-reconstruction)
