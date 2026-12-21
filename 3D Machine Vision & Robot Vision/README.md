@@ -915,7 +915,42 @@ Disparity Map 생성
 
   - StereoBM 과 StereoSGBM
 ~~~text
+StereoBM 은 위에서 설명한 Stereo Matching에서의 Block Matching으로 볼수 있다
+- Block 간의 유사도를 비교하여 Matching Cost가 가장 작은 시차를 선택한다.
+- 계산 속도가 빠르지만 잘못된 매칭이 발생할 수 있다.
 
+StereoSGBM (Stereo Semi-Global Block Matching)
+- Block 간의 유사도와 주변 픽셀의 시차 관계를 함께 고려한다.
+- 여러 방향으로 비용을 누적하여 최종 시차를 결정한다.
+- 인접한 픽셀은 비슷한 깊이를 가질 가능성이 높다고 가정한다.
+
+P1 : 시차가 1만큼 변할 때 부여하는 Penalty
+P2 : 시차가 1보다 크게 변할 때 부여하는 Penalty
+
+
+[예시]
+
+200  200  200
+200  160  200
+200  200  200
+
+StereoBM
+-> 시차 160의 Matching Cost가 가장 작으면 160을 선택
+
+StereoSGBM
+-> 주변 시차가 대부분 200이므로
+   시차 160에 Penalty를 부여하여 최종 비용을 비교
+
+
+[한계]
+
+실제로 해당 위치가 움푹 들어간 물체일 수도 있다.
+
+시차 차이가 실제 물체의 형태 때문인지,
+잘못된 매칭 때문인지 완벽하게 구분할 수는 없다.
+
+따라서 Penalty가 너무 크면 실제 물체의 세부적인
+형태나 경계까지 뭉개질 수 있다.
 ~~~
 
 
