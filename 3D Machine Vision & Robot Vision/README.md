@@ -1756,9 +1756,7 @@ Gray Code = 101 → Projector의 6번 열
 
 세로줄 패턴 → Projector의 X좌표 확보
 가로줄 패턴 → Projector의 Y좌표 확보
-
             ↓
-
 Camera와 Projector의 대응점 확보
             ↓
 Triangulation
