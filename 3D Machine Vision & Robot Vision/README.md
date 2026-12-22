@@ -1588,10 +1588,92 @@ Stereo Calibration
 <br/>
 
 # Structured Light
+  - Stereo Vision의 한계
+    - 왼쪽 이미지와 오른쪽 이미지의 동일한 물체를 찾기 위해 Block Matching을 수행 했다, 하지만 다음과 같은 것을 촬영하면 해당 방법을 쓰기가 어렵게 된다
+      - 흰색 벽
+      - 무늬 없는 흰색 컵
+      - 무광 플라스틱 부품
+      - 도색된 자동차 부품
+    - 그래서 Structured Light는 무늬가 없는 물체에 프로젝터를 이용하여 우리가 알고 있는 패턴을 투사하는 것
+    - 원래 특징이 없던 물체에도 관찰할 수 있는 패턴이 생긴다
+
+<br/>
+
+  - Structured Light의 기본 구성
+~~~text
+[Stereo Vision]
+
+              물체 P
+                ●
+               / \
+              /   \
+             /     \
+            /       \
+           /         \
+       Camera L    Camera R
+
+
+[Structured Light]
+
+              물체 P
+                ●
+               ↙ ↖
+              /   \
+             /     \
+            /       \
+           /         \
+        Camera     Projector
+
+
+구분                   Camera          Projector
+--------------------------------------------------
+역할                   빛을 수신       빛을 투사
+내부 파라미터 K        있음            있음
+외부 파라미터 R, t     있음            있음
+픽셀 좌표              있음            있음
+렌즈 왜곡              있음            있음
+~~~
+
+<br/>
+
+<br/>
+
+  - Camera와 Projector 사이의 대응점은 어떻게 찾는가?
+~~~text
+[Stereo Vision]
+
+Camera L의 픽셀 좌표 = (1360, 740)
+Camera R의 픽셀 좌표 = (1160, 740)
+
+            ↓ Triangulation
+
+        3D 좌표 확보
+
+
+[Structured Light]
+
+Camera의 픽셀 좌표    = (1360, 740)
+Projector의 픽셀 좌표 = (????, ???)
+
+            ↓ Triangulation
+
+        3D 좌표 확보
+
+
+Projector는 이미지를 촬영할 수 없기 때문에
+Camera에서 관찰한 물체의 특정 지점에 대응하는
+Projector의 픽셀 좌표를 알아내야 한다.
+
+이를 위해 미리 설계된 패턴을 물체에 투사하고
+Camera에서 관찰되는 밝기 변화를 분석한다.
+
+대표적인 방법으로 Gray Code와 Phase Shifting이 있다.
+~~~
+
+<br/>
 
   - [Gray Code](#gray-code)
   - [Phase Shifting](#phase-shifting)
-
 
 ###### [Structured Light](#structured-light)
 ###### [Top](#top)
@@ -1600,8 +1682,113 @@ Stereo Calibration
 <br/>
 
 # Gray Code
+  - Gray Code란?
+    - 인접한 두 숫자 사이에서 항상 하나의 Bit만 변경되도록 구성된 이진 코드
+    - Structured Light에서는 Projector의 각 열과 행에 고유한 코드를 부여하여 Camera와 Projector 사이의 대응점을 찾는 데 사용한다.
+    - 패턴의 경계 영역에서 발생할 수 있는 위치 판독 오차를 줄일 수 있다.
+
+<br/>
+
+  - Binary Code vs Gray Code
+
+~~~text
+숫자       Binary Code       Gray Code
+---------------------------------------
+ 0             000              000
+ 1             001              001
+ 2             010              011
+ 3             011              010
+ 4             100              110
+ 5             101              111
+ 6             110              101
+ 7             111              100
 
 
+// 3번과 4번 열의 경계에서 판독 오류가 발생한 경우
+
+Binary Code
+011 → 111 (3번 → 7번, 4pixel 오차)
+
+Gray Code
+010 → 110 (3번 → 4번, 1pixel 오차)
+~~~
+
+  - 빛의 번짐이나 렌즈의 초점으로 인해 패턴의 경계가 흐릿해질 수 있다.
+  - Gray Code는 인접한 영역에서 하나의 Bit만 변경되므로 경계에서 발생하는 판독 오류에 강하다.
+
+<br/>
+
+  - Gray Code를 이용한 대응점 탐색
+
+~~~text
+// Projector의 가로 해상도가 8pixel이라고 가정
+
+Projector 열 번호
+
+          0   1   2   3   4   5   6   7
+        ─────────────────────────────────
+1번째 Bit  0   0   0   0   1   1   1   1
+2번째 Bit  0   0   1   1   1   1   0   0
+3번째 Bit  0   1   1   0   0   1   1   0
+
+각 Bit를 하나의 패턴 이미지로 생성하여 순서대로 투사한다.
+
+■ = 0 (검은색)
+□ = 1 (흰색)
+
+첫 번째 패턴 : ■ ■ ■ ■ □ □ □ □
+두 번째 패턴 : ■ ■ □ □ □ □ ■ ■
+세 번째 패턴 : ■ □ □ ■ ■ □ □ ■
+
+각 패턴을 투사할 때마다 Camera로 촬영한다.
+
+
+[Camera의 동일한 픽셀 (1360, 740) 밝기 변화]
+
+첫 번째 촬영 → 밝음 → 1
+두 번째 촬영 → 어두움 → 0
+세 번째 촬영 → 밝음 → 1
+
+Gray Code = 101 → Projector의 6번 열
+
+
+동일한 방법으로 행에 대한 패턴도 투사한다.
+
+세로줄 패턴 → Projector의 X좌표 확보
+가로줄 패턴 → Projector의 Y좌표 확보
+
+            ↓
+
+Camera와 Projector의 대응점 확보
+            ↓
+Triangulation
+            ↓
+3D 좌표 확보
+~~~
+
+<br/>
+
+  - 필요한 패턴 이미지 개수
+
+~~~text
+// Projector Resolution = 1920 × 1080
+
+X좌표 = ceil(log₂(1920)) = 11bit
+Y좌표 = ceil(log₂(1080)) = 11bit
+
+총 22장의 패턴 이미지 필요
+
+OpenCV에서는 밝기 판독의 정확도를 높이기 위해
+흑백을 반전한 Inverse Pattern도 함께 사용한다.
+
+Original Pattern = 22장
+Inverse Pattern  = 22장
+
+총 44장
+~~~
+
+  - 여러 장을 촬영하므로 물체가 움직이면 측정 오류가 발생할 수 있다.
+  - 픽셀보다 정밀한 위치를 구하기 위해 Phase Shifting과 함께 사용하기도 한다.
 
 ###### [Gray Code](#gray-code)
 ###### [Structured Light](#structured-light)
