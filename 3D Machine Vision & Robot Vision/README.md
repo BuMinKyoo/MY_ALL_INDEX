@@ -13,7 +13,8 @@
 - [Structured Light](#structured-light)
   - [Gray Code](#gray-code)
   - [Phase Shifting](#phase-shifting)
-
+- [Laser Triangulation](#laser-triangulation)
+  - [Laser Line Scanning](#laser-line-scanning)
 
 
 <br/>
@@ -1917,8 +1918,547 @@ Triangulation
 ###### [Phase Shifting](#phase-shifting)
 ###### [Structured Light](#structured-light)
 
+<br/>
+<br/>
+
+<br/>
+<br/>
+
+# Laser Triangulation
+  - Laser Triangulation(레이저 삼각측량)이란?
+    - 물체의 표면에 레이저를 투사하고, Camera에서 관찰되는 레이저의 위치를 이용하여 물체의 거리 및 높이를 측정하는 기술
+    - Camera와 Laser 사이의 기하학적 관계를 이용하여 3D 좌표를 계산한다.
+    - Stereo Vision, Structured Light와 마찬가지로 Triangulation을 기반으로 한다.
+    - 레이저의 투사 형태에 따라 Point Laser, Line Laser 등을 사용할 수 있다.
+    - 산업용 3D 검사, 높이 측정, 단차 측정, 형상 검사 등에 사용된다.
+
+<br/>
+
+<br/>
+
+  - Laser Plane(레이저 평면)이란?
+
+~~~text
+[Point Laser]             [Line Laser]
+
+      Laser                   Laser
+        ●                       ●
+        │                      /│\
+        │                     / │ \
+        │                    /  │  \
+        │                   /   │   \
+        ↓                  /    │    \
+────────●────────       ━━━━━━━━━━━━━━━━━
+       물체                    물체
+
+Line Laser는 광학 렌즈를 이용하여 레이저 빛을
+부채꼴 형태로 펼쳐서 투사한다.
+
+           Laser
+             ●
+            / \
+           /   \
+          /     \
+         / Laser \
+        /  Plane  \
+       /           \
+      /             \
+     ━━━━━━━━━━━━━━━━━
+          Laser Line
+
+Laser Plane
+  - 레이저 빛이 지나가는 공간을 하나의 평면으로 모델링한 것
+Laser Line
+  - Laser Plane과 물체의 표면이 만나서 만들어지는 선
+~~~
+
+<br/>
+
+  - Laser Plane Calibration
+    - Camera를 기준으로 Laser Plane의 위치와 방향을 알아내는 과정
+    - Camera와 Laser를 고정하고 Checkerboard의 위치와 각도를 변경하면서 진행한다.
+    - Camera Calibration을 통해 K와 왜곡 계수 D를 미리 확보한 상태에서 진행한다.
+
+~~~text
+             Checkerboard
+        ┌─────────────────┐
+        │ ■ □ ■ □ ■ □ ■ □ │
+        │ ━━━━━━━━━━━━━━━ │ ← Laser Line
+        │ □ ■ □ ■ □ ■ □ ■ │
+        └─────────────────┘
+              /       │
+             /        │
+            /         │
+           ●          ●
+        Camera       Laser
+       
+        (0,0,0)
+        월드 원점
 
 
+Camera 좌표계를 World 좌표계로 설정한다.
+
+Camera       → 고정
+Laser        → 고정
+Laser Plane  → 고정
+Checkerboard → 위치 및 각도 변경
+~~~
+
+<br/>
+
+  - STEP 1. Checkerboard의 위치와 방향 구하기 (PnP)
+~~~text
+앞에서 공부했던 카메라 투영 공식
+
+s[u, v, 1]ᵀ = K[R | t] [X, Y, Z, 1]ᵀ
+
+
+알고 있는 정보
+
+- Camera Intrinsic Parameter K
+- Distortion Coefficients D
+- Checkerboard의 실제 3D 좌표
+- Checkerboard의 이미지 2D 픽셀 좌표
+
+모르는 정보
+
+- Checkerboard의 회전 R
+- Checkerboard의 이동 t
+
+
+따라서 cv::solvePnP()를 이용하여 R, t를 구할 수 있다.
+~~~
+
+~~~text
+// Checkerboard 좌표계 → Camera 좌표계
+
+s[u, v, 1]ᵀ = K × [R | t] [X, Y, Z, 1]ᵀ
+                  └──────────────────────┘
+                      Camera 기준 3D 좌표
+
+
+P_camera = R × P_checkerboard + t
+
+
+Checkerboard를 기준으로 설정한 3D 좌표를
+Camera 기준의 3D 좌표로 변환할 수 있다.
+~~~
+
+<br/>
+
+  - STEP 2. Laser Line의 픽셀 좌표 검출
+
+~~~text
+[Camera에서 촬영한 이미지]
+
+       ┌─────────────────────┐
+       │ ■ □ ■ □ ■ □ ■ □ ■ □ │
+       │ □ ■ □ ■ □ ■ □ ■ □ ■ │
+       │ ━━━━━━━━━━━━━━━━━━━ │ ← Laser Line
+       │ ■ □ ■ □ ■ □ ■ □ ■ □ │
+       └─────────────────────┘
+
+
+이미지에서 Laser Line을 검출하여
+Laser Line 위의 픽셀 좌표를 확보한다.
+
+예시)
+
+P₁ = (1360, 740)
+P₂ = (1360, 741)
+P₃ = (1360, 742)
+...
+
+현재 알고 있는 정보
+
+- Camera Intrinsic Parameter K
+- Distortion Coefficients D
+- Checkerboard Plane의 위치 및 방향
+- Laser Line의 2D 픽셀 좌표
+
+모르는 정보
+
+- Laser Line의 실제 3D 좌표
+- Laser Plane의 방정식
+~~~
+
+<br/>
+
+  - STEP 3. Camera Ray를 이용하여 Laser Line의 3D 좌표 구하기
+
+~~~text
+앞에서 공부했던 Back Projection(역투영)을 이용한다.
+
+
+    [ 1000    0   960 ]
+K = [    0 1000   540 ]
+    [    0    0     1 ]
+
+
+Laser Line 위의 특정 픽셀 좌표
+(1360, 740)
+
+        ↓ 렌즈 왜곡 보정 및 K⁻¹ 적용
+
+정규화 좌표
+
+x = (1360 - 960) / 1000 = 0.4
+y = (740 - 540) / 1000 = 0.2
+
+(0.4, 0.2, 1)
+
+하지만 우리는 STEP 1에서
+Checkerboard Plane의 위치를 구해 놓았기 때문에
+즉 z값을 알고 있기 때문에 그것으로 3d위치를 확정할 수 있다
+
+////////////////////
+
+체커보드의 위치를 알고 있다.
+        ↓
+체커보드 위에 레이저를 쏜다.
+        ↓
+레이저가 닿은 지점은 반드시 체커보드 표면에 존재한다.
+        ↓
+따라서 레이저가 닿은 지점의 3D 좌표를 구할 수 있다.
+~~~
+
+<br/>
+
+  - STEP 4. Checkerboard의 위치와 각도를 변경하면서 반복
+
+~~~text
+첫 번째 촬영
+
+Checkerboard 위치 및 방향 추정
+    ↓
+Laser Line 픽셀 좌표 검출
+    ↓
+Camera Ray와 Checkerboard Plane의 교점 계산
+    ↓
+Laser Line의 3D 좌표 집합 확보
+
+
+두 번째 촬영
+
+Checkerboard 위치 및 각도 변경
+    ↓
+동일한 과정 반복
+    ↓
+새로운 Laser Line의 3D 좌표 집합 확보
+
+
+세 번째 촬영
+
+동일한 과정 반복
+...
+~~~
+
+~~~text
+[Laser Plane 위에서 바라본 모습]
+
+                  Laser
+                    ●
+                   / \
+                  /   \
+                 /     \
+                /       \
+               ●───●───●       첫 번째 Laser Line
+              /         \
+             /           \
+            ●─────●─────●       두 번째 Laser Line
+           /             \
+          /               \
+         ●───────●───────●       세 번째 Laser Line
+
+
+Checkerboard는 위치와 방향이 변경되지만
+Camera와 Laser는 고정되어 있다.
+
+따라서 여러 번의 촬영을 통해 확보한 Laser Line의
+모든 3D 좌표는 동일한 Laser Plane 위에 존재한다.
+
+Checkerboard의 위치와 각도를 변경하면서 여러 번 촬영하는 이유
+우리가 최종적으로 구하려는 것은 Laser Plane의 방정식이다.
+
+하지만 한 번의 촬영을 통해 확보한 Laser Line의 3D 좌표들은
+이상적으로 모두 하나의 직선 위에 존재한다.
+
+하나의 직선을 통과하는 평면은 무한히 존재하기 때문에
+한 번의 촬영만으로는 Laser Plane을 결정할 수 없다.
+~~~
+
+<br/>
+
+  - STEP 5. Laser Plane 방정식 구하기 (Plane Fitting)
+
+~~~text
+3차원 공간에서 평면의 방정식
+
+aX + bY + cZ + d = 0
+
+(a, b, c) : 평면의 법선 벡터
+d         : 평면의 위치를 결정하는 상수
+
+
+서로 일직선 위에 있지 않은 3개의 점을 알고 있다면
+하나의 평면을 정의할 수 있다.
+
+
+예시)
+
+여러 번의 촬영을 통해 다음과 같은
+Laser Line의 3D 좌표를 확보했다고 가정한다.
+
+P₁ = (200, 100, 500)
+P₂ = (200, 150, 500)
+P₃ = (200, 100, 625)
+
+
+세 점 모두 X = 200이라는 공통점을 가지고 있다.
+
+따라서 Laser Plane의 방정식은
+
+X = 200
+또는
+1X + 0Y + 0Z - 200 = 0
+
+
+실제로는 측정 오차가 존재하므로
+다수의 3D 좌표를 이용하여 Plane Fitting을 수행한다.
+
+Laser Plane 방정식 확보
+        ↓
+Laser Plane Calibration 완료
+~~~
+
+<br/>
+
+  - Laser Triangulation을 이용한 실제 물체의 3D 좌표 측정
+    - Laser Plane Calibration이 완료되면 Checkerboard를 제거한다.
+    - Camera와 Laser의 상대적인 위치 및 방향을 유지한다.
+    - 측정 대상 물체를 가져다 놓고 촬영한다.
+
+~~~text
+              측정 대상 물체
+            ┌─────────────┐
+            │             │
+            │ ━━━━━━━━━━━ │ ← Laser Line
+            │             │
+            └─────────────┘
+               /       │
+              /        │
+             /         │
+            ●          ●
+         Camera       Laser
+
+알고 있는 정보
+- Camera Intrinsic Parameter K
+- Distortion Coefficients D
+- Laser Plane 방정식
+- Laser Line의 2D 픽셀 좌표
+
+모르는 정보
+- 측정 대상 물체 표면의 실제 3D 좌표
+~~~
+
+~~~text
+예시)
+
+앞에서 Calibration을 통해 확보한 Laser Plane 방정식
+
+X = 200
+
+측정 대상 물체를 촬영한 결과
+Laser Line 위에서 다음과 같은 픽셀 좌표를 검출하였다.
+
+(1460, 790)
+
+        ↓ 렌즈 왜곡 보정 및 K⁻¹ 적용
+
+x = (1460 - 960) / 1000 = 0.5
+y = (790 - 540) / 1000 = 0.25
+
+Camera Ray
+
+X = 0.5 × Z
+Y = 0.25 × Z
+
+Laser Plane의 방정식을 알고 있으므로
+
+X = 200
+
+두 식을 결합하면
+
+200 = 0.5 × Z
+
+Z = 400
+
+따라서
+
+X = 200
+Y = 0.25 × 400 = 100
+Z = 400
+
+최종 Camera 기준 3D 좌표
+P = (200, 100, 400)
+~~~
+
+<br/>
+
+  - Laser Triangulation 전체 동작 과정
+~~~text
+// Laser Triangulation 전체 동작 과정
+
+
+STEP 1. Camera Calibration
+
+Checkerboard를 다양한 위치와 각도에서 촬영
+    ↓
+Zhang's Calibration
+    ↓
+Camera Intrinsic Parameter K 확보
+Distortion Coefficients D 확보
+
+
+STEP 2. Checkerboard에 Laser 투사
+
+Camera와 Laser의 위치 및 방향 고정
+    ↓
+Checkerboard 위에 Laser Line 투사
+    ↓
+Camera로 촬영
+    ↓
+Checkerboard의 교차점 2D 픽셀 좌표 확보
+Laser Line의 2D 픽셀 좌표 확보
+
+
+STEP 3. Laser Line의 실제 3D 좌표 계산
+
+Checkerboard의 실제 3D 좌표
+Checkerboard의 이미지 2D 픽셀 좌표
+Camera의 K, D
+    ↓
+solvePnP()
+    ↓
+Checkerboard의 R, t 확보
+    ↓
+Camera 기준 Checkerboard Plane 방정식 확보
+    ↓
+Laser Line의 2D 픽셀 좌표에 왜곡 보정 및 K⁻¹ 적용
+    ↓
+Camera Ray 확보
+    ↓
+Camera Ray와 Checkerboard Plane의 교점 계산
+    ↓
+Laser Line의 실제 3D 좌표 확보
+
+
+STEP 4. 다양한 위치에서 반복 촬영
+
+Camera       → 고정
+Laser        → 고정
+Laser Plane  → 고정
+Checkerboard → 위치 및 각도 변경
+    ↓
+STEP 2 ~ STEP 3 반복
+    ↓
+여러 위치에서 Laser Line의 3D 좌표 집합 확보
+
+
+STEP 5. Laser Plane Calibration
+
+확보한 모든 Laser Line의 3D 좌표는
+동일한 Laser Plane 위에 존재한다.
+    ↓
+Plane Fitting 수행
+    ↓
+Laser Plane 방정식 확보
+
+aX + bY + cZ + d = 0
+
+    ↓
+Camera 기준 Laser Plane의 위치와 방향 확보
+    ↓
+Laser Plane Calibration 완료
+
+
+STEP 6. 실제 물체의 3D 좌표 및 높이 측정
+
+Checkerboard 제거
+    ↓
+실제 측정 대상 물체 배치
+    ↓
+물체 표면에 Laser Line 투사
+    ↓
+Camera로 촬영
+    ↓
+Laser Line의 2D 픽셀 좌표 검출
+    ↓
+렌즈 왜곡 보정 및 K⁻¹ 적용
+    ↓
+Camera Ray 확보
+    ↓
+Camera Ray와 Laser Plane의 교점 계산
+    ↓
+물체 표면의 실제 3D 좌표 (X, Y, Z) 확보
+    ↓
+미리 설정한 기준 평면과의 수직 거리 계산
+    ↓
+물체의 실제 높이 측정
+
+
+--------------------------------------------------
+
+
+[핵심 정리]
+
+Laser Plane Calibration 단계
+
+Camera Ray + Checkerboard Plane
+    ↓
+Laser Line의 3D 좌표
+    ↓
+여러 번 반복하여 Plane Fitting
+    ↓
+Laser Plane 방정식 확보
+
+
+실제 물체 측정 단계
+
+Camera Ray + Laser Plane
+    ↓
+물체 표면의 3D 좌표 확보
+    ↓
+기준 평면으로부터 높이 측정
+~~~
+
+<br/>
+
+  - [Laser Line Scanning](#laser-line-scanning)
+
+###### [Laser Triangulation](#laser-triangulation)
+###### [Top](#top)
+
+<br/>
+<br/>
+
+# Laser Line Scanning
+
+~~~text
+Laser Line Scanning
+
+레이저 한 줄로 물체의 단면(Profile)을 측정하고,
+물체를 이동시키면서 여러 단면을 연속적으로 획득한다.
+
+Laser Triangulation → X, Z 좌표 확보
+Conveyor 이동 거리 → Y 좌표 확보
+
+각 단면을 이동 거리에 맞게 결합하여
+물체의 3D Point Cloud를 생성한다.
+~~~
+
+###### [Laser Line Scanning](#laser-line-scanning)
+###### [Laser Triangulation](#laser-triangulation)
 
 
 
