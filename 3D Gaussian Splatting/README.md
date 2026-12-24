@@ -20,6 +20,8 @@
   - [Sparse Adam Optimizer](#sparse-adamoptimizer)
   - [Evaluation Metrics](#evaluation-metrics)
 - [COLMAP, 다중시점 기하학 (Multiview Geometry)](#colmap-다중시점-기하학-multiview-geometry)
+- [Project Index](#project-index)
+  - [splat-scene-lab](https://github.com/BuMinKyoo/splat-scene-lab)
 
  
 <br/>
@@ -3773,4 +3775,16 @@ COLMAP 3.10 기준 하이퍼파라미터
 ###### [COLMAP 다중시점 기하학 (Multiview Geometry)](#colmap-다중시점-기하학-multiview-geometry)
 ###### [Top](#top)
 
+<br/>
+<br/>
+
+# Project Index
+
+- [splat-scene-lab](https://github.com/BuMinKyoo/splat-scene-lab)
+  - COLMAP을 활용한 카메라 자세 추정 및 3D 공간 복원
+  - 3D Gaussian Splatting 학습 및 렌더링
+  - 후속 논문 구현 및 성능 비교
+  - Web Viewer를 통한 3D 공간 탐색
+
+###### [Top](#top)
 
