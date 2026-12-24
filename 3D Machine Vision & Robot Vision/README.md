@@ -17,7 +17,7 @@
   - [Laser Line Scanning](#laser-line-scanning)
 - [Point Cloud Processing](#point-cloud-processing)
   - [Point Cloud Filtering](#point-cloud-filtering)
-  - [Neighbor Search & Normal Estimation](#neighbor-search--normal-estimation)
+  - [Normal Estimation](#normal-estimation)
   - [Point Cloud Segmentation](#point-cloud-segmentation)
 
 
@@ -2469,9 +2469,210 @@ Conveyor 이동 거리 → Y 좌표 확보
 <br/>
 
 # Point Cloud Processing
+  - 3D 점들의 집합을 가공하고 분석하여 필요한 정보를 추출하는 과정
+  - Stereo Vision, Structured Light, Laser Triangulation 등을 통해 획득한 Point Cloud를 처리한다.
+  - Point Cloud Processing이 필요한 이유
+    - 측정 과정에서 발생한 노이즈 제거
+    - 불필요한 데이터 제거 및 데이터 크기 감소
+    - 물체 표면의 방향 및 형상 분석
+    - 배경과 물체의 분리
+    - 개별 물체의 위치, 크기 및 자세 추정
 
 
 <br/>
+
+  - Image Processing과 Point Cloud Processing의 차이
+
+~~~text
+// Image Processing
+
+일반적인 2D 이미지는 규칙적인 격자(Grid) 구조를 가지고 있다.
+
+    ┌────┬────┬────┬────┬────┐
+    │    │    │    │    │    │
+    ├────┼────┼────┼────┼────┤
+    │    │ P₁ │ P₂ │ P₃ │    │
+    ├────┼────┼────┼────┼────┤
+    │    │ P₄ │ P₀ │ P₅ │    │
+    ├────┼────┼────┼────┼────┤
+    │    │ P₆ │ P₇ │ P₈ │    │
+    ├────┼────┼────┼────┼────┤
+    │    │    │    │    │    │
+    └────┴────┴────┴────┴────┘
+
+P₀라는 픽셀의 주변 픽셀을 찾기 위해서는
+해당 픽셀의 x, y 인덱스에 1을 더하거나 빼면 된다.
+
+따라서 주변 픽셀을 이용하는 연산을 쉽게 수행할 수 있다.
+
+- Gaussian Blur
+- Median Filter
+- Sobel Filter
+- Convolution
+- Morphology
+~~~
+
+<br/>
+
+~~~text
+// Point Cloud Processing
+
+일반적인 비정형 Point Cloud는 규칙적인 격자 구조를 가지고 있지 않다.
+
+                    · P₃
+
+       · P₁                    · P₇
+
+               · P₄
+                      · P₈
+    · P₂
+                 ● P₀
+
+                           · P₅
+          · P₆
+
+
+실제 데이터
+
+          X       Y       Z
+P₀      1.0     1.0     1.0
+P₁      8.0     5.0     3.0
+P₂      4.0     2.0     7.0
+P₃      9.0     3.0     2.0
+P₄      1.1     1.0     1.0
+P₅      5.0     4.0     3.0
+P₆      1.0     1.2     1.0
+P₇      7.0     8.0     5.0
+P₈      1.0     1.0     1.1
+
+
+P₀를 기준으로 가장 가까운 점 3개를 찾는다고 가정하면
+
+배열상 인접한 점      = P₁, P₂, P₃
+3D 공간상 가까운 점   = P₄, P₆, P₈
+
+데이터가 저장된 순서와 실제 3D 공간에서의 위치 관계는 다를 수 있다.
+
+따라서 주변 점을 찾기 위해서는
+3D 공간에서 점들 사이의 거리를 고려해야 한다.
+~~~
+
+<br/>
+
+  - Depth Map에서 인접한 픽셀은 실제 3D 공간에서도 인접한 점일까?
+
+~~~text
+Depth Map은 기존 2D 이미지와 동일하게 격자 구조를 가지고 있다.
+
+하지만 픽셀마다 깊이 정보가 존재하기 때문에
+이미지상에서 인접한 픽셀이 실제 3D 공간에서도
+가까운 점이라는 보장은 없다.
+
+2D 픽셀 좌표
+
+A = (960, 540)
+B = (961, 540)
+
+두 픽셀 사이의 거리 = 1 pixel
+
+
+Depth Map
+
+A = 950mm
+B = 1000mm
+
+
+카메라 내부 파라미터 K를 이용하여 Back Projection 수행
+
+fx = fy = 1000
+cx = 960
+cy = 540
+
+X = (u - cx) × Z / fx
+Y = (v - cy) × Z / fy
+
+3D 좌표
+
+A = (0, 0, 950) mm
+B = (1, 0, 1000) mm
+
+
+유클리드 거리(Euclidean Distance)
+
+d = √((x₂-x₁)² + (y₂-y₁)² + (z₂-z₁)²)
+
+  = √(1² + 0² + 50²)
+
+  ≈ 50.01 mm
+
+
+이미지상에서는 1 pixel 떨어져 있지만
+실제 3D 공간에서는 약 50mm 떨어져 있다.
+~~~
+
+<br/>
+
+  - Point Cloud의 데이터 구조
+
+| 구분 | Organized Point Cloud | Unorganized Point Cloud |
+|---|---|---|
+| 데이터 구조 | 2차원 격자 구조 유지 | 비정형 점들의 집합 |
+| 데이터 크기 | Width × Height | N개의 점 |
+| 픽셀과의 대응 관계 | 유지 | 일반적으로 없음 |
+| 예시 | Depth Map을 역투영한 원본 점군 | 여러 시점에서 획득한 점군을 합친 데이터 |
+
+<br/>
+
+  - 3D 공간에서 주변 점을 탐색하는 방법
+    - 모든 점 사이의 거리를 직접 계산하면 데이터가 많아질수록 연산량이 급격하게 증가한다.
+    - 따라서 효율적인 공간 탐색 기법을 사용한다.
+      - KD-Tree
+        - 공간을 분할하여 주변 점을 효율적으로 탐색하기 위한 자료구조
+      - K-Nearest Neighbors (KNN)
+        - 특정 점을 기준으로 가장 가까운 K개의 점을 탐색
+      - Radius Search
+        - 특정 점을 기준으로 일정 반경 안에 존재하는 점들을 탐색
+
+<br/>
+
+  - Image Processing vs Point Cloud Processing
+
+| 구분 | Image Processing | Point Cloud Processing |
+|---|---|---|
+| 기본 데이터 | Pixel | Point |
+| 좌표 | u, v | X, Y, Z |
+| 주요 정보 | 밝기, 색상 등 | 위치, 색상, 법선 등 |
+| 데이터 구조 | 2D 격자 | 비정형 점 집합 또는 격자 |
+| 주변 데이터 탐색 | 픽셀 인덱스 | KD-Tree, KNN 등 |
+| 노이즈 제거 | Median Filter | Outlier Removal |
+| 데이터 크기 감소 | Image Resize | Voxel Grid Filter |
+| 영역 분리 | Threshold, Connected Components | RANSAC, Clustering |
+| 대표 라이브러리 | OpenCV | PCL, Open3D |
+
+
+<br/>
+
+  - Point Cloud Processing을 이용한 물체 분리 과정 예시
+
+~~~text
+3D Camera를 이용한 데이터 획득
+        ↓
+Point Cloud 생성
+        ↓
+노이즈 제거 및 데이터 크기 감소
+(Point Cloud Filtering)
+        ↓
+주변 점 탐색 및 표면의 법선 벡터 계산
+(Neighbor Search & Normal Estimation)
+        ↓
+작업대에 해당하는 평면 검출 및 제거
+(RANSAC)
+        ↓
+개별 물체 분리
+(Clustering)
+        ↓
+각각의 물체에 대한 Point Cloud 확보
+~~~
 
   - [Point Cloud Filtering](#point-cloud-filtering)
   - [Neighbor Search & Normal Estimation](#neighbor-search--normal-estimation)
