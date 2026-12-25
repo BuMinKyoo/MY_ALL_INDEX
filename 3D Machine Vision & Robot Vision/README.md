@@ -2724,11 +2724,8 @@ struct Point
 
 또한 이후에 수행할 Neighbor Search, Normal Estimation,
 RANSAC, Clustering, ICP 등의 연산량도 증가하게 된다.
-~~~
 
-<br/>
 
-~~~text
 물체의 형상을 파악하기 위해 모든 점이 필요하지 않다
 
 [Original Point Cloud]
@@ -2753,6 +2750,161 @@ RANSAC, Clustering, ICP 등의 연산량도 증가하게 된다.
 유지할 수 있다면 이후 연산에 필요한 비용을 줄일 수 있다.
 
 대표적인 방법으로 Voxel Grid Filter가 있다.
+~~~
+
+<br/>
+
+  - Voxel Grid Filter
+    - 3D 공간을 일정한 크기의 Voxel로 분할하고, 각 Voxel 내부에 존재하는 점들을 하나의 대표점으로 대체하여 전체 점의 개수를 감소시키는 Downsampling 기법
+    - 물체의 전체적인 형상을 최대한 유지하면서 데이터의 크기 및 이후 연산량을 감소시킬 수 있다.
+~~~text
+// Voxel이란?
+
+Pixel (Picture Element)
+  - 2D 공간을 구성하는 단위
+Voxel (Volume Element)
+  - 3D 공간을 구성하는 부피 단위
+
+Pixel                       Voxel
+
+┌────────┐                    ┌────────┐
+│        │                   /        /│
+│        │                  /        / │
+│        │                 ┌────────┐  │
+└────────┘                 │        │  │
+                           │        │  /
+                           │        │ /
+                           └────────┘
+
+   2D                          3D
+
+ Width                       Width
+ Height                      Height
+                             Depth
+
+3D 공간 전체를 일정한 크기의 Voxel로 분할한 것을
+Voxel Grid라고 한다.
+
+        ┌────┬────┬────┐
+       /    /    /    /│
+      ┌────┬────┬────┐ │
+     /    /    /    /│ ┤
+    ┌────┬────┬────┐ │/│
+    │    │    │    │ ┤ │
+    ├────┼────┼────┤ │/│
+    │    │    │    │ ┤ │
+    ├────┼────┼────┤ │/
+    │    │    │    │ /
+    └────┴────┴────┘
+
+
+// Voxel Grid Filter의 동작 원리
+원본 Point Cloud
+        ↓
+Voxel 크기 설정
+        ↓
+3D 공간을 Voxel Grid로 분할
+        ↓
+각각의 Point가 어느 Voxel에 속하는지 확인
+        ↓
+Voxel 내부에 존재하는 점들의 Centroid(무게중심) 계산
+        ↓
+각 Voxel 내부의 점들을 하나의 대표점으로 대체
+        ↓
+Downsampling된 Point Cloud 생성
+
+
+[1. 원본 Point Cloud]
+       ● ● ●       ● ●
+        ● ●       ● ● ●
+
+        ● ●       ● ●
+       ● ● ●       ● ● ●
+
+       ● ● ●
+        ● ●
+
+[2. Voxel Grid 생성]
+    ┌───────────┬───────────┐
+    │  ● ● ●    │    ● ●    │
+    │   ● ●     │   ● ● ●   │
+    ├───────────┼───────────┤
+    │   ● ●     │   ● ●     │
+    │  ● ● ●    │    ● ● ●  │
+    ├───────────┼───────────┤
+    │  ● ● ●    │           │
+    │   ● ●     │           │
+    └───────────┴───────────┘
+    
+[3. 각 Voxel 내부에 존재하는 점들의 Centroid 계산]
+    ┌───────────┬───────────┐
+    │           │           │
+    │    ●      │     ●     │
+    ├───────────┼───────────┤
+    │           │           │
+    │    ●      │     ●     │
+    ├───────────┼───────────┤
+    │           │           │
+    │    ●      │           │
+    └───────────┴───────────┘
+
+점이 존재하지 않는 Voxel은 무시한다.
+
+[4. 최종 결과]
+
+  ● ● ●     ● ●
+   ● ●     ● ● ●             ●         ●
+
+   ● ●     ● ●         →
+  ● ● ●     ● ● ●            ●         ●
+
+  ● ● ●
+   ● ●                       ●
+
+
+25 Points                 5 Points
+
+
+-> Voxel의 크기를 정하게 되면 그 안에 포함되게 되는 점을 알수있게되고
+-> 그 점들의 평균좌표에 하나를 남긴다고 보면 된다
+-> 따라서 Voxel의 크기가 매우 중요하다,
+-> Voxel이 크다면 포함되는 점이 많아져서, 형상이 달라질수가 있다
+
+[원본 Point Cloud]
+
+Z
+↑
+5                      ● ● ● ●
+4
+3
+2    ● ● ● ●
+1
+0 ──────────────────────────────→ X
+
+
+[Voxel Size = 10mm]
+
+Z
+↑
+5                         ●
+4
+3
+2       ●
+1
+0 ──────────────────────────────→ X
+
+
+[Voxel Size = 20mm]
+
+Z
+↑
+5
+4
+3.5              ●
+3
+2
+1
+0 ──────────────────────────────→ X
 ~~~
 
 <br/>
@@ -2809,23 +2961,59 @@ P₈      18      10     500.1
 
 따라서 주변 점들과의 거리 및 분포를 분석하여
 이상점을 제거하는 작업이 필요하다.
-~~~
 
-<br/>
+
 
 | 구분 | 설명 | 예시 |
 |---|---|---|
 | Noise | 측정값에 포함된 작은 흔들림이나 오차 | 499.8, 500.2 |
 | Outlier | 주변 데이터의 분포에서 크게 벗어난 점 | 830.5, 210.2 |
 
-  - 대표적인 이상점 제거 방법
-    - Statistical Outlier Removal (SOR)
-      - 주변 점들과의 평균 거리를 통계적으로 분석하여 이상점 제거
-    - Radius Outlier Removal (ROR)
-      - 일정 반경 내부에 존재하는 주변 점의 개수가 기준보다 적으면 제거
+- 대표적인 이상점 제거 방법
+  - Statistical Outlier Removal (SOR)
+    - 주변 점들과의 평균 거리를 통계적으로 분석하여 이상점 제거
+    - 정상적인 점들은 주변 점들과 가까이 위치해 있는데, 이상점은 주변 점들과의 거리가 상대적으로 멀지 않을까?
+  - Radius Outlier Removal (ROR)
+    - 일정 반경 내부에 존재하는 주변 점의 개수가 기준보다 적으면 제거
+    - 정상적인 점들은 자신의 주변에 다른 점들이 많이 존재하는데, 이상점은 주변에 다른 점들이 거의 존재하지 않지 않을까?
+
+
+Statistical Outlier Removal (SOR)
+원본 Point Cloud
+        ↓
+각 Point에서 가장 가까운 K개의 Point 탐색
+        ↓
+각 Point와 K개의 주변 Point 사이의 평균 거리 계산
+        ↓
+전체 평균 거리의 평균(Mean)과 표준편차 계산
+        ↓
+이상점 판단 기준값(Threshold) 설정
+        ↓
+기준값보다 평균 거리가 큰 Point 제거
+
+-> 여기서의 하이퍼파라미터
+MeanK : 평균 거리를 계산할 때 사용할 주변 점의 개수
+StddevMulThresh : 표준편차에 곱할 계수 α
+
+
+Radius Outlier Removal (ROR)
+원본 Point Cloud
+        ↓
+탐색 반경(Radius) 설정
+        ↓
+최소 주변 점 개수(Min Neighbors) 설정
+        ↓
+각각의 Point를 중심으로 반경 내의 Point 탐색
+        ↓
+주변 Point 개수 확인
+        ↓
+최소 개수보다 적으면 제거
+-> 여기서의 하이퍼파라미터
+RadiusSearch : 주변 점을 탐색할 반경
+MinNeighborsInRadius : 반경 내부에 존재해야 하는 최소 주변 점 개수
+~~~
 
 <br/>
-
 
   - 불필요한 영역 제거 (ROI Filtering)
     - ROI (Region of Interest)
@@ -2859,13 +3047,17 @@ P₈      18      10     500.1
 
 해당 범위에 포함되는 Point만 남기고
 나머지 Point를 제거한다.
-~~~
 
-  - 대표적인 ROI Filtering 방법
-    - PassThrough Filter
-      - 특정 좌표축의 값이 지정한 범위에 포함되는 점을 추출
-    - Crop Box Filter
-      - 3D 공간에서 지정한 Box 영역에 포함되는 점을 추출
+
+- 대표적인 ROI Filtering 방법
+  - PassThrough Filter
+    - 특정 좌표축의 값이 지정한 범위에 포함되는 점을 추출
+  - Crop Box Filter
+    - 3D 공간에서 지정한 Box 영역에 포함되는 점을 추출
+    - X, Y, Z축의 최솟값과 최댓값을 설정하여 직육면체 내부의 Point만 추출
+    - Box의 회전 및 이동 설정 가능
+  - 각 Point의 좌표만 검사하므로 시간 복잡도는 O(N)
+~~~
 
 <br/>
 
@@ -2939,14 +3131,21 @@ P₈      18      10     500.1
 
 정밀 치수 측정 과정에서는 원본 데이터의 해상도를
 최대한 활용하여 측정에 필요한 정보의 손실을 줄인다.
+
+
+Original Point Cloud
+        ↓
+ROI Filtering
+불필요한 공간 제거
+        ↓
+Voxel Grid Filter
+데이터 크기 감소
+        ↓
+Outlier Removal
+이상점 제거
+        ↓
+Filtered Point Cloud
 ~~~
-
-
-
-
-
-
-
 
 ###### [Point Cloud Filtering](#point-cloud-filtering)
 ###### [Point Cloud Processing](#point-cloud-processing)
