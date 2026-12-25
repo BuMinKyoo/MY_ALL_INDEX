@@ -3154,6 +3154,98 @@ Filtered Point Cloud
 <br/>
 
 # Neighbor Search & Normal Estimation
+  - Neighbor Search(이웃 탐색)
+    - 특정 Point를 기준으로 주변에 존재하는 Point들을 탐색하는 과정
+    - Point Cloud Filtering, Normal Estimation, Clustering, ICP 등에서 사용
+
+<br/>
+
+~~~text
+// Neighbor Search
+
+Neighbor Search
+│
+├── 탐색 조건
+│   ├── K-Nearest Neighbors (KNN)
+│   │   └── 가장 가까운 K개의 Point 탐색
+│   │
+│   └── Radius Search
+│       └── 일정 반경 내부에 존재하는 Point 탐색
+│
+└── 탐색 구현 방법
+    ├── Brute Force
+    │   └── 모든 Point와의 거리를 직접 계산
+    │
+    └── KD-Tree 활용
+        └── 공간을 분할하여 효율적으로 주변 Point 탐색
+
+
+KNN과 KD-Tree의 차이
+
+KNN
+  - 특정 Point에서 가장 가까운 K개의 Point를 찾는 것
+
+KD-Tree
+  - 공간을 분할하여 효율적인 탐색을 가능하게 하는 자료구조
+
+
+따라서 Brute Force를 이용하여 KNN을 수행할 수도 있고,
+KD-Tree를 이용하여 KNN을 수행할 수도 있다.
+
+
+KNN에서 K는 탐색하고자 하는 주변 Point의 개수
+KD-Tree에서 K는 데이터가 존재하는 공간의 차원 수를 의미한다.
+
+
+Brute Force (완전 탐색)을 하게 되면, 모든 점에 대해서 거리를 계산해야 하기 때문에, 
+전체 Point의 주변 점 탐색 = O(N²)
+이 되어서 너무 느려지게 된다
+
+KD-Tree에서는, 
+Y
+↑
+7 │
+6 │           C
+5 │  A                                   G
+4 │        B  ★                 D     F
+3 │                                E
+2 │
+1 │
+0 └──────────────────────────────────────────→ X
+     1  2  3  4  5  6  7  8  9 10 11 12 13
+
+★ = Q(4, 4)
+
+
+Q에서 가장 가까운 Point 2개를 찾는다고 가정한다.
+
+이미 B와 C를 탐색하여 다음과 같은 결과를 얻었다면
+
+B와의 거리 = 1
+C와의 거리 = 2
+
+현재보다 더 가까운 Point를 찾기 위해서는
+Q로부터 거리가 2 이하인 영역만 확인하면 된다.
+
+그런데 D, E, F, G는 모두 X좌표가 10 이상이다.
+
+Q의 X좌표 = 4
+
+X축에서의 최소 거리 = 10 - 4 = 6
+
+따라서 D, E, F, G는 Y좌표가 무엇이든
+B와 C보다 가까워질 수 없다.
+
+즉, 해당 Point들과의 실제 거리를 일일이 계산할 필요가 없다.
+
+그렇다면 처음부터 Point들을 공간적으로 분할하여 관리한다면?
+
+멀리 떨어져 있는 영역 전체를 탐색 대상에서 제외할 수 있고,
+불필요한 거리 계산 횟수를 감소시킬 수 있다.
+
+이러한 공간 탐색을 효율적으로 수행하기 위해 사용하는
+대표적인 자료구조가 KD-Tree이다.
+~~~
 
 
 ###### [Neighbor Search & Normal Estimation](#neighbor-search--normal-estimation)
