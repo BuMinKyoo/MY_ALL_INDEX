@@ -17,7 +17,7 @@
   - [Laser Line Scanning](#laser-line-scanning)
 - [Point Cloud Processing](#point-cloud-processing)
   - [Point Cloud Filtering](#point-cloud-filtering)
-  - [Normal Estimation](#normal-estimation)
+  - [Neighbor Search & Normal Estimation](#neighbor-search--normal-estimation)
   - [Point Cloud Segmentation](#point-cloud-segmentation)
 
 
@@ -2973,9 +2973,11 @@ P₈      18      10     500.1
   - Statistical Outlier Removal (SOR)
     - 주변 점들과의 평균 거리를 통계적으로 분석하여 이상점 제거
     - 정상적인 점들은 주변 점들과 가까이 위치해 있는데, 이상점은 주변 점들과의 거리가 상대적으로 멀지 않을까?
+    - KD-Tree 사용
   - Radius Outlier Removal (ROR)
     - 일정 반경 내부에 존재하는 주변 점의 개수가 기준보다 적으면 제거
     - 정상적인 점들은 자신의 주변에 다른 점들이 많이 존재하는데, 이상점은 주변에 다른 점들이 거의 존재하지 않지 않을까?
+    - KD-Tree 사용
 
 
 Statistical Outlier Removal (SOR)
@@ -3154,11 +3156,12 @@ Filtered Point Cloud
 <br/>
 
 # Neighbor Search & Normal Estimation
+
+<br/>
+
   - Neighbor Search(이웃 탐색)
     - 특정 Point를 기준으로 주변에 존재하는 Point들을 탐색하는 과정
     - Point Cloud Filtering, Normal Estimation, Clustering, ICP 등에서 사용
-
-<br/>
 
 ~~~text
 // Neighbor Search
@@ -3246,6 +3249,408 @@ B와 C보다 가까워질 수 없다.
 이러한 공간 탐색을 효율적으로 수행하기 위해 사용하는
 대표적인 자료구조가 KD-Tree이다.
 ~~~
+
+<br/>
+
+  - KD-Tree
+~~~text
+// 3D Point Cloud를 이용한 KD-Tree 생성 예시
+
+        X       Y       Z
+        
+A       1       5       3
+B       3       4       5
+C       4       6       4
+D      10       4       6
+E      11       3       6
+F      12       4       7
+G      13       5       3
+H       2       2       2
+I       7       3       8
+J       5       7       1
+K       6       8       7
+L      14       1       3
+M      15       2       9
+N      16       7       1
+O      17       6       8
+
+1. Depth 0 (X축 기준 분할)
+
+X좌표를 기준으로 정렬
+Point   A   H   B   C   J   K   I    D    E   F   G   L   M   N   O
+X       1   2   3   4   5   6   7   10   11  12  13  14  15  16  17
+                                     ↑
+                                   Median
+D(10, 4, 6)를 Root Node로 선택
+X = 10을 기준으로 공간 분할
+
+                         D
+                     (X = 10)
+                     /      \
+                    /        \
+        A,H,B,C,J,K,I        E,F,G,L,M,N,O
+
+            X < 10              X > 10
+
+2. Depth 1 (Y축 기준 분할)
+각각의 영역에서 Y좌표를 기준으로 정렬
+
+왼쪽 영역 (X < 10)
+Point   H   I   B   A   C   J   K
+Y       2   3   4   5   6   7   8
+                    ↑
+                  Median
+
+오른쪽 영역 (X > 10)
+Point   L   M   E   F   G   O   N
+Y       1   2   3   4   5   6   7
+                    ↑
+                  Median
+
+
+                       D (X=10)
+                      /        \
+                A (Y=5)        F (Y=4)
+                /     \        /     \
+            H,I,B    C,J,K  L,M,E   G,O,N
+
+3. Depth 2 (Z축 기준 분할)
+각각의 영역에서 Z좌표를 기준으로 정렬
+
+Point       Z좌표        Median
+H, B, I     2, 5, 8       B (Z=5)
+J, C, K     1, 4, 7       C (Z=4)
+L, E, M     3, 6, 9       E (Z=6)
+N, G, O     1, 3, 8       G (Z=3)
+
+
+4. 최종 KD-Tree
+                              D
+                           (X=10)
+                         /        \
+                        /          \
+                       A            F
+                     (Y=5)        (Y=4)
+                    /     \      /     \
+                   B       C    E       G
+                 (Z=5)  (Z=4) (Z=6)  (Z=3)
+                 /   \   /  \  /  \   /  \
+                H     I J    K L   M N    O
+
+각 영역에 하나의 Point만 남았으므로
+Leaf Node(말단 노드)로 설정하고 분할을 종료한다.
+
+5. 공간 분할 결과
+Point       X축 조건      Y축 조건      Z축 조건
+
+H           X < 10        Y < 5         Z < 5
+I           X < 10        Y < 5         Z > 5
+J           X < 10        Y > 5         Z < 4
+K           X < 10        Y > 5         Z > 4
+L           X > 10        Y < 4         Z < 6
+M           X > 10        Y < 4         Z > 6
+N           X > 10        Y > 4         Z < 3
+O           X > 10        Y > 4         Z > 3
+
+트리의 깊이가 깊어질수록 이전에 분할했던 공간의 조건들이 누적된다.
+
+전체 3D 공간 (1개)
+        ↓
+X축 기준 분할 (2개)
+        ↓
+Y축 기준 분할 (4개)
+        ↓
+Z축 기준 분할 (8개)
+
+KD-Tree를 생성하는 과정에서는 Point 사이의 거리를 계산하지 않는다.
+원본 Point의 좌표와 개수를 유지하면서 효율적인 탐색을 위한
+공간 분할 자료구조를 생성한다.
+~~~
+
+<br/>
+
+  - KD-Tree를 이용한 KNN 탐색
+    - Backtracking — 부모 노드로 돌아가서 반대편 영역도 탐색해야 하는지 확인하는 과정
+    - Pruning — 더 가까운 점이 존재할 가능성이 없는 영역을 탐색에서 제외하는 과정
+
+~~~text
+만약에
+
+Q = (4, 4, 4)
+K = 2
+                             D
+                          (X=10)
+                        /        \
+                       /          \
+                      A            F
+                    (Y=5)        (Y=4)
+                   /     \      /     \
+                  B       C    E       G
+                (Z=5)  (Z=4) (Z=6)  (Z=3)
+                /   \   /  \  /  \   /  \
+               H     I J    K L   M N    O
+
+이런 트리가 있다고 했을때 Q = (4, 4, 4)와 가까운 2개의 점을 탐색한다고 했을때
+맨 처음에는 루트인 D부터 들어가서 점Q와 거리를 계산하게 되고
+내려갈때 마다 점Q와 비교는 분할된 X면 X축, Y면 Y축, Z면 Z축중 1개만 가지고
+크냐 작냐로 해서 밑으로 내려간다
+하지만 이렇게 되면 방문하지 않은 점이 점Q와 더 가까울 가능성이 충분히 존재 해버리게 된다
+따라서, Backtracking, Pruning 가 필요하게 된다
+
+// Backtracking & Pruning 과정
+현재 KNN 후보 가 다음과 같다고 할때
+B = 1.414
+A = 3.317
+
+현재 후보 중 가장 먼 Point의 거리보다 가까운 Point가 발견되면
+기존 후보를 교체해야 한다.
+
+따라서 현재 탐색 반경은 3.317이 된다.
+
+Search Radius = 현재 K번째로 가까운 Point의 거리
+
+3D 공간에서는 Q를 중심으로 Search Radius를 반지름으로 하는
+구(Sphere) 형태의 탐색 영역을 생성한다고 생각하면 된다.
+
+후보가 K개만큼 확보되기 전까지는 탐색 반경을 무한대로 설정한다.
+Backtracking 과정에서는 Q와 분할 평면 사이의 거리를 계산한다.
+
+분할 평면까지의 거리 ≤ Search Radius
+    → 반대편 영역에도 더 가까운 Point가 존재할 수 있으므로 탐색
+분할 평면까지의 거리 > Search Radius
+    → 더 가까운 Point가 존재할 수 없으므로 Pruning
+
+1. H → B로 Backtracking
+                  B (3, 4, 5)
+                    (Z=5)
+                   /     \
+                  /       \
+         H (2, 2, 2)     I (7, 3, 8)
+
+
+B의 분할 평면 = Z = 5
+Q = (4, 4, 4)
+Q와 분할 평면 사이의 거리
+
+Distance = |Q.z - B.z|
+         = |4 - 5|
+         = 1
+
+Search Radius = 3.317
+1 < 3.317
+탐색 반경이 분할 평면을 넘어가기 때문에
+반대편 영역에도 더 가까운 Point가 존재할 가능성이 있다.
+따라서 I를 탐색한다.
+
+I = (7, 3, 8)
+d = √26 ≈ 5.099
+
+기존 후보보다 멀기 때문에 제외한다.
+
+현재 KNN 후보 = [B, A]
+Search Radius = 3.317
+
+2. B → A로 Backtracking
+                       A (1, 5, 3)
+                         (Y=5)
+                        /     \
+                       /       \
+                      B         C
+                    /   \     /   \
+                   H     I   J     K
+
+A의 분할 평면 = Y = 5
+Distance = |Q.y - A.y|
+         = |4 - 5|
+         = 1
+
+Search Radius = 3.317
+1 < 3.317
+따라서 반대편 영역인 C를 탐색한다.
+
+C = (4, 6, 4)
+d = √4 = 2
+
+기존 후보와 비교
+
+B = 1.414
+C = 2.000
+A = 3.317
+
+A를 제외하고 C를 새로운 후보로 등록한다.
+
+현재 KNN 후보 = [B, C]
+Search Radius = 3.317 → 2.000
+더 가까운 Point를 발견하면서 탐색 반경이 감소한다.
+
+3. C의 자식 노드 탐색
+
+                 C (4, 6, 4)
+                    (Z=4)
+                   /     \
+                  /       \
+           J (5, 7, 1)    K (6, 8, 7)
+
+C의 분할 평면 = Z = 4
+
+Distance = |Q.z - C.z|
+         = |4 - 4|
+         = 0
+
+Search Radius = 2
+
+Q가 분할 평면 위에 존재하므로 양쪽 영역을 모두 탐색한다.
+좌표가 동일한 경우 왼쪽부터 탐색한다고 가정한다.
+
+J = (5, 7, 1)
+d = √19 ≈ 4.359
+
+K = (6, 8, 7)
+d = √29 ≈ 5.385
+
+두 Point 모두 기존 후보보다 멀기 때문에 제외한다.
+
+현재 KNN 후보 = [B, C]
+Search Radius = 2
+
+4. Root Node인 D로 Backtracking
+                            [D]
+                          (X=10)
+                        /        \
+                       /          \
+                    [A]            F
+                    (Y=5)        (Y=4)
+                   /     \      /     \
+                 [B]     [C]   E       G
+                /   \   /  \  /  \   /  \
+              [H]   [I][J] [K]L   M N    O
+
+D의 분할 평면 = X = 10
+
+Distance = |Q.x - D.x|
+         = |4 - 10|
+         = 6
+
+Search Radius = 2
+6 > 2
+
+현재 탐색 반경이 분할 평면에 도달하지 못한다.
+
+오른쪽 영역에 존재하는 모든 Point는 X > 10이라는
+조건을 만족하고 있으므로 Y, Z좌표가 무엇이든
+Q와의 거리가 6보다 작아질 수 없다.
+
+이미 거리가 1.414인 B와 거리가 2인 C를 확보했으므로
+오른쪽 영역 전체를 탐색할 필요가 없다.
+
+                             D
+                          (X=10)
+                        /        \
+                       /          ✕
+                      A            F
+                     / \          / \
+                    B   C        E   G
+                   / \ / \      / \ / \
+                  H  I J  K    L  M N  O
+                               └────────┘
+                                 Pruning
+
+최종 탐색 결과
+
+탐색 순서
+D → A → B → H → I → C → J → K
+
+탐색을 생략한 Point
+F, E, G, L, M, N, O
+
+최종 KNN 결과
+
+B = (3, 4, 5) → 거리 1.414
+C = (4, 6, 4) → 거리 2.000
+
+Brute Force 거리 계산 횟수 = 15회
+KD-Tree 거리 계산 횟수     = 8회
+
+KD-Tree는 분할 평면까지의 거리와 탐색 반경을 비교하여
+불필요한 영역 전체를 탐색 대상에서 제외할 수 있다.
+~~~
+
+<br/>
+
+  - Radius Search
+    - Radius Search는 특정 Point를 기준으로 사용자가 지정한 반경 내부에 존재하는 모든 Point를 탐색하는 방법
+    - KD-Tree를 이용한 탐색 과정은 KNN과 동일하지만 Search Radius가 고정되어 있다.
+
+~~~text
+[KNN]
+
+Q = (4, 4, 4)
+K = 2
+
+Q에서 가장 가까운 Point 2개를 찾아라.
+탐색할 Point의 개수는 고정
+탐색 반경은 탐색 과정에서 변경됨
+
+
+[Radius Search]
+
+Q = (4, 4, 4)
+Radius = 3.5
+
+Q에서 반경 3.5 이내에 존재하는 모든 Point를 찾아라.
+탐색 반경은 고정
+탐색 결과의 Point 개수는 달라질 수 있음
+
+
+Q = (4, 4, 4)
+Search Radius = 3.5
+
+각 노드를 방문하면서 Q와의 거리를 계산한다.
+Point와의 거리 ≤ Search Radius
+    → 결과 목록에 추가
+Point와의 거리 > Search Radius
+    → 결과 목록에서 제외
+
+Backtracking & Pruning
+분할 평면까지의 거리 ≤ Search Radius
+    → 반대편 영역 탐색
+분할 평면까지의 거리 > Search Radius
+    → 반대편 영역 Pruning
+
+여기서 제일 주의할 것은
+현재 방문한 Point가 탐색 반경 외부에 존재하더라도
+자식 노드가 탐색 반경 내부에 존재할 수 있으므로
+해당 Point와의 거리만으로 하위 영역 전체를 제외할 수 없다.
+
+반면 Backtracking 과정에서 분할 평면까지의 거리가
+탐색 반경보다 크다면 반대편 영역에 존재하는 모든 Point는
+탐색 반경 외부에 존재하므로 하위 노드 전체를 제외할 수 있다.
+~~~
+
+<br/>
+
+  - Brute Force vs KD-Tree
+
+| 구분 | Brute Force | KD-Tree |
+|---|---|---|
+| 탐색 방법 | 전체 Point와 직접 거리 계산 | 공간 분할 및 Pruning |
+| 자료구조 생성 | 불필요 | 일반적으로 O(N log N) |
+| 단일 최근접점 탐색 | O(N) | 평균적으로 O(log N) 기대 |
+| 전체 Point의 최근접점 탐색 | O(N²) | 평균적으로 O(N log N) 기대 |
+| 최악의 단일 탐색 | O(N) | O(N) |
+| 추가 메모리 | 적음 | Tree 저장 공간 필요 |
+| 소규모 데이터 | 구현이 간단하고 효율적일 수 있음 | Tree 생성 비용 발생 |
+| 대규모 반복 탐색 | 연산량 증가 | 유리한 경우가 많음 |
+
+  - KD-Tree의 탐색 성능은 데이터의 분포, 차원 수, 트리의 균형에 영향을 받는다.
+  - 위 평균 탐색 복잡도는 저차원 공간에서 K가 작은 경우를 가정한다.
+  - 동일한 Point Cloud에 대해 KD-Tree를 한 번 생성하고 반복적으로 재사용할 수 있다.
+
+<br/>
+
+  - Normal Estimation
+
+
 
 
 ###### [Neighbor Search & Normal Estimation](#neighbor-search--normal-estimation)
