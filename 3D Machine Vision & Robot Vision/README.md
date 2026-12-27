@@ -3808,8 +3808,9 @@ v = 고유벡터 (Eigenvector)
 ///////////////////////////////////
 ///////////////////////////////////
 
+Covariance Matrix 계산과,
+Local Plane Fitting의 과정
 
-Covariance Matrix 계산
 다음과 같이 기울어진 평면에 존재하는 Point들이 있다고 가정한다.
 
         X       Y       Z
@@ -3946,6 +3947,8 @@ N · V < 0
 N · V = 0
 → 두 벡터가 수직
 → 해당 기준만으로 방향을 결정하기 어려움
+
+
 ~~~
 
 <br/>
@@ -3989,7 +3992,6 @@ Normal Estimation (법선 추정)
         ↓
 
 [1. Neighbor Search — 주변 Point 탐색]
-
 KD-Tree 생성
 - 3D 공간을 분할하여 효율적인 탐색을 위한 자료구조 생성
         ↓
@@ -4000,11 +4002,8 @@ KNN 또는 Radius Search
 - 해당 위치의 표면을 추정하기 위한 데이터 확보
         ↓
 
-
 [2. Local Plane Fitting — 국소 평면 추정 시작]
-
     [2-1. PCA — 주성분 분석 시작]
-
     Centroid 계산
     - 주변 Point들의 평균 좌표 계산
     - 최적의 평면이 통과하는 위치 확보
@@ -4032,7 +4031,6 @@ KNN 또는 Radius Search
     PC3 = 가장 적게 퍼져 있는 방향
 
     [2-1. PCA 종료]
-
         ↓
 최소 고유값에 대응하는 고유벡터 선택
 - 주변 Point들이 가장 적게 퍼져 있는 방향
@@ -4046,12 +4044,9 @@ N · (P - Centroid) = 0
 - 법선 벡터는 서로 반대인 두 방향 모두 가능하다.
 
 [2. Local Plane Fitting 종료]
-
         ↓
 
-
 [3. Normal Orientation — 법선 방향 정렬]
-
 Point에서 Camera를 향하는 벡터 계산
 
 V = Camera Position - Point Position
@@ -4069,15 +4064,11 @@ Dot = 0  → 해당 기준만으로 방향 결정 불가
 최종 Normal Vector 획득
 
 [3. Normal Orientation 종료]
-
-
 각 Point에 대해 주변 점 탐색부터 방향 정렬까지 반복
         ↓
 Normal Estimation 완료
 
-
 [최종 데이터]
-
 기존 Point Cloud
 (X, Y, Z)
 
@@ -4092,6 +4083,8 @@ Normal Estimation 이후
 <br/>
 
 # Point Cloud Segmentation
+  - Point Cloud Segmentation(점군 분할)이란 하나의 Point Cloud에 존재하는 점들을 위치, 거리, 표면의 방향, 기하학적 특징 등의 기준에 따라 의미 있는 그룹으로 분리하는 과정
+
 
 
 ###### [Point Cloud Segmentation](#point-cloud-segmentation)
