@@ -19,7 +19,10 @@
   - [Point Cloud Filtering](#point-cloud-filtering)
   - [Neighbor Search & Normal Estimation](#neighbor-search--normal-estimation)
   - [Point Cloud Segmentation](#point-cloud-segmentation)
-
+- [Point Cloud Registration](#point-cloud-registration)
+  - [Rigid Transformation](#rigid-transformation)
+  - [ICP (Iterative Closest Point)](#icp-iterative-closest-point)
+  - [Registration Evaluation](#registration-evaluation)
 
 
 <br/>
@@ -4578,13 +4581,402 @@ KD-Tree는 주변 Point를 효율적으로 탐색하기 위한 자료구조이�
 Clustering은 탐색한 Point들을 이용하여 그룹을 구성하는 과정이다.
 ~~~
 
-
-
-
 ###### [Point Cloud Segmentation](#point-cloud-segmentation)
 ###### [Point Cloud Processing](#point-cloud-processing)
 
+<br/>
+<br/>
 
+# Point Cloud Registration
+  - Point Cloud Registration(점군 정합)이란 서로 다른 위치와 방향에서 획득하거나 서로 다른 좌표계로 표현된 Point Cloud를 동일한 좌표계에 정렬하는 과정
+  - 두 Point Cloud의 공통된 형상이 최대한 일치하도록 변환 관계를 추정한다.
+  - 일반적인 강체 정합에서는 물체의 크기와 형상을 유지하면서 회전과 이동을 수행한다.
+    - Rotation Matrix (R) : 회전 행렬
+    - Translation Vector (t) : 이동 벡터
+  - 활용 분야
+    - 여러 시점에서 촬영한 Point Cloud를 결합하여 3D 모델 생성
+    - CAD 모델과 실제 측정 데이터 비교
+    - 물체의 위치 및 방향 추정 (6D Pose Estimation)
+    - 산업용 3D 부품 검사
+    - 로봇 비전
+    - SLAM
+
+<br/>
+
+  - Point Cloud Registration이 필요한 이유
+~~~text
+앞서 Point Cloud Processing을 통해 다음과 같은 과정을 수행하였다.
+
+3D Camera를 이용한 데이터 획득
+        ↓
+Point Cloud 생성
+        ↓
+Point Cloud Filtering
+        ↓
+Neighbor Search & Normal Estimation
+        ↓
+RANSAC을 이용한 작업대 검출 및 제거
+        ↓
+Clustering을 이용한 개별 물체 분리
+        ↓
+각각의 물체에 대한 Point Cloud 확보
+
+
+이제 우리는 작업대 위에 존재하는 개별 물체의 Point Cloud를
+확보할 수 있게 되었다.
+
+그런데 다음과 같은 의문이 발생한다.
+
+- 이 물체는 우리가 알고 있는 어떤 부품인가?
+- 이 부품은 현재 어디에 위치하고 있는가?
+- 이 부품은 얼마나 회전되어 있는가?
+- 로봇은 이 부품의 어느 부분을 잡아야 하는가?
+
+이러한 문제를 해결하는 데 활용되는 기술 중 하나가
+Point Cloud Registration이다.
+~~~
+
+<br/>
+
+  - CAD 모델과 실제 측정 데이터의 정합
+~~~text
+자동차 부품을 생산하는 공장의 검사 시스템을 개발한다고 가정하자.
+
+공장에서는 생산하는 부품의 CAD 모델을 가지고 있을 것이고,
+CAD 모델의 표면에서 점들을 추출하여 Point Cloud를 생성할 수 있다.
+
+또한 실제 생산된 부품을 3D Camera로 촬영하여
+Point Cloud를 생성할 수 있다.
+
+
+[설계 데이터]                     [실제 측정 데이터]
+
+   CAD Model                        실제 부품
+       ↓                               ↓
+ Surface Sampling                   3D Camera
+       ↓                               ↓
+   Point Cloud                     Point Cloud
+
+
+두 데이터는 동일한 형상의 부품을 나타내지만,
+서로 다른 좌표계에서 표현되기 때문에 위치와 방향이 다를 수 있다.
+
+
+[CAD Model Point Cloud]       [Camera Point Cloud]
+
+●                                   ●
+●                                   ●
+●                                   ●
+●                                   ●
+● ● ● ● ● ●                         ●
+                              ● ● ● ●
+
+
+이때 CAD 모델의 Point Cloud를 회전 및 이동시켜
+실제 측정한 Point Cloud와 일치시키고 싶다.
+
+
+CAD Model Point Cloud
+        ↓
+Rotation (회전)
+        ↓
+Translation (이동)
+        ↓
+Camera Point Cloud와 정렬
+
+
+얼마나 회전시키고 얼마나 이동시켜야 하는지를
+찾아내는 것이 강체 점군 정합의 핵심이다.
+~~~
+
+<br/>
+
+  - Source Point Cloud & Target Point Cloud
+    - Source Point Cloud
+      - 변환을 적용할 대상 Point Cloud
+      - 회전 및 이동을 수행하는 Point Cloud
+    - Target Point Cloud
+      - 정렬의 기준이 되는 Point Cloud
+      - Source Point Cloud가 일치해야 하는 대상
+    - 어떤 방향으로 좌표 변환을 수행할 것인가에 따라 Source와 Target을 결정한다.
+
+~~~text
+Source Point Cloud = CAD 모델에서 추출한 Point Cloud
+
+Target Point Cloud = 3D Camera로 측정한 부품의 Point Cloud
+
+
+        Source Point Cloud
+                ↓
+       Rotation Matrix (R)
+                ↓
+      Translation Vector (t)
+                ↓
+       Target 좌표계로 변환
+~~~
+
+<br/>
+
+  - Point Cloud Registration 예시
+~~~text
+이해를 돕기 위해 3개의 Point로 구성된 물체를 가정하고,
+각각의 대응점을 이미 알고 있다고 가정한다.
+
+단위 = mm
+
+
+[Source Point Cloud]         [Target Point Cloud]
+
+Point    X    Y    Z         Point    X     Y     Z
+---------------------        ------------------------
+  A      0    0    0           A'    100    50   500
+  B     40    0    0           B'    100    90   500
+  C      0   20    0           C'     80    50   500
+
+
+      Source                         Target
+
+    C                                    B'
+    │                                    │
+    │                                    │
+    A────────────B                       │
+                                  C'─────A'
+
+
+어떻게 하면 Source Point Cloud를
+Target Point Cloud와 일치시킬 수 있을까?
+
+
+////////////////////////////////////////////////
+// [1. Rotation - 회전]
+
+Z축을 기준으로 +90° 회전한다.
+
+(X, Y, Z) → (-Y, X, Z)
+
+
+[회전 전]
+
+A = ( 0,  0, 0)
+B = (40,  0, 0)
+C = ( 0, 20, 0)
+
+        ↓ Rotation
+
+[회전 후]
+
+A = (  0,  0, 0)
+B = (  0, 40, 0)
+C = (-20,  0, 0)
+
+
+[회전 전]                     [회전 후]
+
+    C                              B
+    │                              │
+    │          +90°                │
+    A────────B   →                 │
+                            C──────A
+
+
+이제 Target Point Cloud와 방향은 동일해졌지만
+여전히 위치가 다르다.
+
+
+////////////////////////////////////////////////
+// [2. Translation - 이동]
+
+회전된 모든 Point에 동일한 이동 벡터를 더한다.
+
+Translation Vector
+
+t = (100, 50, 500)
+
+
+A = (0, 0, 0) + (100, 50, 500)
+  = (100, 50, 500)
+
+B = (0, 40, 0) + (100, 50, 500)
+  = (100, 90, 500)
+
+C = (-20, 0, 0) + (100, 50, 500)
+  = (80, 50, 500)
+
+
+////////////////////////////////////////////////
+// [3. Registration 결과 확인]
+
+       변환된 Source               Target
+
+Point    X     Y     Z         X     Y     Z
+-----------------------------------------------
+  A     100    50   500       100    50   500
+  B     100    90   500       100    90   500
+  C      80    50   500        80    50   500
+
+
+두 Point Cloud가 완전히 일치하게 되었다.
+~~~
+
+<br/>
+
+  - Point Cloud Registration의 수학적 표현
+~~~text
+P_target = R × P_source + t
+
+
+P_source : 변환 전 Source Point 좌표
+P_target : 대응하는 Target Point 좌표
+R        : 3×3 Rotation Matrix
+t        : 3×1 Translation Vector
+
+
+앞선 예제에서 사용한 회전 행렬과 이동 벡터
+
+    ┌           ┐
+    │ 0  -1   0 │
+R = │ 1   0   0 │
+    │ 0   0   1 │
+    └           ┘
+
+    ┌     ┐
+    │ 100 │
+t = │  50 │
+    │ 500 │
+    └     ┘
+
+
+앞서 Camera Calibration에서 공부했던
+외부 파라미터를 이용한 좌표 변환과 동일한 형태이다.
+
+
+[Camera Calibration]
+
+P_camera = R × P_world + t
+
+월드 좌표계 → 카메라 좌표계
+
+
+[Point Cloud Registration]
+
+P_target = R × P_source + t
+
+Source 좌표계 → Target 좌표계
+
+
+두 경우 모두 하나의 3D 좌표계에서
+다른 3D 좌표계로 좌표를 변환하는 과정이다.
+~~~
+
+<br/>
+
+  - 실제 Point Cloud Registration에서 해결해야 하는 문제
+~~~text
+앞선 예제에서는 다음과 같은 정보를 미리 알고 있었다.
+
+① 어떤 Point끼리 대응하는지 알고 있다.
+
+A ↔ A'
+B ↔ B'
+C ↔ C'
+
+
+② 얼마나 회전해야 하는지 알고 있다.
+
+Rotation = Z축 기준 +90°
+
+
+③ 얼마나 이동해야 하는지 알고 있다.
+
+Translation = (100, 50, 500)
+
+
+////////////////////////////////////////////////
+
+그런데 실제 3D Camera를 이용하여
+Point Cloud를 획득하면 어떨까?
+
+
+Source Point Cloud          Target Point Cloud
+
+P₁                          Q₁
+P₂                          Q₂
+P₃                          Q₃
+P₄                          Q₄
+...                         ...
+P₁₀₀₀₀                      Q₇₅₀₀
+
+
+- 두 Point Cloud의 Point 개수가 다를 수 있다.
+- 어떤 Point끼리 대응하는지 모른다.
+- 얼마나 회전되어 있는지 모른다.
+- 얼마나 이동되어 있는지 모른다.
+- 카메라에서 보이지 않는 부분이 존재한다.
+- 측정 오차 및 노이즈가 존재한다.
+
+
+따라서 실제 Point Cloud Registration에서는
+
+Source Point Cloud와 Target Point Cloud의
+공통된 영역이 최대한 일치하도록
+Rotation Matrix(R)와 Translation Vector(t)를
+추정해야 한다.
+~~~
+
+<br/>
+
+  - Point Cloud Registration의 핵심 문제
+~~~text
+Point Cloud Registration
+│
+├── Rigid Transformation
+│   └── 어떤 점끼리 대응하는지 알고 있을 때
+│       R과 t를 어떻게 구할 것인가?
+│
+├── ICP (Iterative Closest Point)
+│   └── 어떤 점끼리 대응하는지 모를 때
+│       대응점을 찾고 R과 t를 어떻게 반복적으로 추정할 것인가?
+│
+└── Registration Evaluation
+    └── 구한 R과 t가 정말 올바른지
+        어떻게 평가할 것인가?
+~~~
+
+<br/>
+
+  - [Rigid Transformation](#rigid-transformation)
+  - [ICP (Iterative Closest Point)](#icp-iterative-closest-point)
+  - [Registration Evaluation](#registration-evaluation)
+
+###### [Point Cloud Registration](#point-cloud-registration)
+###### [Top](#top)
+
+<br/>
+<br/>
+
+# Rigid Transformation
+
+
+###### [Rigid Transformation](#rigid-transformation)
+###### [Point Cloud Registration](#point-cloud-registration)
+
+<br/>
+<br/>
+
+# ICP (Iterative Closest Point)
+
+
+###### [ICP (Iterative Closest Point)](#icp-iterative-closest-point)
+###### [Point Cloud Registration](#point-cloud-registration)
+
+<br/>
+<br/>
+
+# Registration Evaluation
+
+
+###### [Registration Evaluation](#registration-evaluation)
+###### [Point Cloud Registration](#point-cloud-registration)
 
 
 
