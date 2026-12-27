@@ -3915,7 +3915,76 @@ v₃ = (-0.7071, 0, 0.7071)
 Normal Vector = (-0.7071, 0, 0.7071)
 또는 반대 방향인
 Normal Vector = (0.7071, 0, -0.7071)
-여기까지 완료 되면
+여기까지 구할 수 있게 된다
+
+7. 평면의 방정식 구하기 (Plane Equation)
+-> 현재 이 과정에서 이것은 불필요한 과정임(Normal Estimation, Normal Orientation)
+앞에서 구한 Centroid와 Normal Vector를 이용하면
+해당 Local Plane의 방정식도 구할 수 있다.
+
+하지만 Normal Estimation이 목적이라면
+이미 법선 벡터를 획득했으므로
+평면의 방정식을 별도로 계산할 필요는 없다
+
+앞에서 구한 Centroid와 Normal Vector를 이용하면
+해당 Local Plane의 방정식도 구할 수 있다.
+
+Centroid = (1, 1, 30)
+Normal Vector = (-0.7071, 0, 0.7071)
+
+평면 위의 임의의 점을 P = (X, Y, Z)라고 가정한다.
+Centroid와 P는 동일한 평면 위에 존재하므로
+Centroid에서 P를 향하는 벡터는 법선 벡터와 수직이다.
+
+따라서 두 벡터의 내적은 0이 된다.
+N · (P - Centroid) = 0
+
+각각의 값을 대입하면
+(-0.7071, 0, 0.7071) · ((X, Y, Z) - (1, 1, 30)) = 0
+(-0.7071, 0, 0.7071) · (X-1, Y-1, Z-30) = 0
+
+내적을 수행하면
+-0.7071(X-1) + 0(Y-1) + 0.7071(Z-30) = 0
+
+양변을 0.7071로 나누면
+-(X-1) + (Z-30) = 0
+-X + 1 + Z - 30 = 0
+-X + Z - 29 = 0
+
+따라서 최종 평면의 방정식은
+-X + Z - 29 = 0
+
+또는
+Z = X + 29
+
+[평면의 방정식 검증]
+처음에 사용했던 4개의 Point를 다시 대입해 본다.
+        X       Y       Z
+A       0       0      29
+B       2       0      31
+C       0       2      29
+D       2       2      31
+
+Z = X + 29
+
+A → 29 = 0 + 29  (성립)
+B → 31 = 2 + 29  (성립)
+C → 29 = 0 + 29  (성립)
+D → 31 = 2 + 29  (성립)
+
+따라서 모든 Point가 해당 평면 위에 존재한다는 것을
+확인할 수 있다.
+
+Y가 평면의 방정식에서 사라진 이유는
+법선 벡터의 Y 성분이 0이기 때문이다.
+
+즉, Y축 방향으로 이동하더라도 Z값은 변하지 않고,
+X축 방향으로 1만큼 이동하면 Z값도 1만큼 증가하는
+기울어진 평면이라는 것을 알 수 있다.
+
+
+8. Normal Orientation(법선 방향 정렬)
+추정된 법선 벡터가 특정 기준에 따라 일관된 방향을 향하도록 결정하고 정렬하는 과정
 
 [Normal Orientation 수행 전]
     ↑       ↑   ↑           ↑
@@ -3927,9 +3996,6 @@ Normal Vector = (0.7071, 0, -0.7071)
 -> 이것을 하나로 정렬해야 한다
 -> 이제 이렇게 양방향으로 나온 2개의 벡터중에서 하나를 선택해야 한다
 
-
-Normal Orientation(법선 방향 정렬)
-추정된 법선 벡터가 특정 기준에 따라 일관된 방향을 향하도록 결정하고 정렬하는 과정
 
 카메라가 있기 때문에 여기서는,
 PCA를 이용해서 구한 Normal Vector 와
@@ -4084,6 +4150,434 @@ Normal Estimation 이후
 
 # Point Cloud Segmentation
   - Point Cloud Segmentation(점군 분할)이란 하나의 Point Cloud에 존재하는 점들을 위치, 거리, 표면의 방향, 기하학적 특징 등의 기준에 따라 의미 있는 그룹으로 분리하는 과정
+  - RANSAC 을 사용한다
+
+<br/>
+
+  - RANSAC(Random Sample Consensus)
+    - 전체 데이터에서 무작위로 일부 데이터를 선택하여 모델을 추정하고, 해당 모델을 지지하는 데이터가 가장 많은 모델을 찾는 알고리즘
+    - 앞서 COLMAP에서 잘못된 특징점 매칭을 걸러낼 때도 사용했던 알고리즘
+    - PCA는 주어진 점들을 가장 잘 표현하는 평면을 추정하고, RANSAC은 여러 데이터가 섞여 있을 때 어떤 점들이 동일한 모델에 속하는지 찾아낼 수 있다.
+
+
+~~~text
+// 전체 Point Cloud에 바로 PCA를 적용하면 발생하는 문제
+
+우리는 다양한 Point 중에서 어떤 것이 바닥인지, 물체 A인지,
+물체 B인지 구분하지 못하기 때문에 전체 Point를 대상으로
+PCA를 수행하면 물체에 해당하는 Point들까지 계산에 포함된다.
+
+따라서 실제 바닥과 다른 위치와 방향을 가지는 평면이
+추정될 수 있다.
+
+PCA를 통해 구한 최적의 평면은 반드시 주어진 Point들의
+Centroid를 통과한다는 것을 생각하자!
+
+우리가 원하는건 다음과 같다
+전체 Point Cloud
+        ↓
+Segmentation
+        ↓
+    ┌───┴───┐
+    ↓       ↓
+ 바닥 점군   물체 점군
+    ↓       ↓
+   PCA     개별 물체 분석
+    ↓
+ 바닥 평면 추정
+
+따라서 RANSAC을 이용하여 바닥에 해당하는 Point들을
+먼저 구분하고, 해당 Point들을 이용하여 PCA를 수행한다.
+~~~
+
+<br/>
+
+  - RANSAC을 이용한 Plane Segmentation
+~~~text
+// RANSAC을 이용한 평면 추정 과정
+
+[1. 전체 Point Cloud에서 무작위로 3개의 Point 선택]
+3D 공간에서 일직선 위에 존재하지 않는 3개의 Point를
+알고 있으면 하나의 평면을 결정할 수 있다.
+
+A = (0,   0,   0)
+B = (100, 0,   0)
+C = (0,   100, 0)
+
+단위 = mm
+        ↓
+[2. 선택한 3개의 Point를 이용하여 평면 추정]
+두 개의 벡터 생성
+
+AB = B - A = (100, 0, 0)
+AC = C - A = (0, 100, 0)
+
+외적을 이용하여 법선 벡터 계산
+
+N = AB × AC = (0, 0, 10000)
+정규화
+N = (0, 0, 1)
+
+평면의 방정식
+N · (P - A) = 0
+(0, 0, 1) · (X, Y, Z) = 0
+
+Z = 0
+        ↓
+[3. 전체 Point와 추정한 평면 사이의 거리 계산]
+평면의 방정식
+ax + by + cz + d = 0
+
+특정 Point
+P = (x₀, y₀, z₀)
+
+점과 평면 사이의 거리
+            |ax₀ + by₀ + cz₀ + d|
+Distance = ────────────────────────
+               √(a² + b² + c²)
+
+현재 추정한 평면은 Z = 0 이므로
+a = 0
+b = 0
+c = 1
+d = 0
+
+Distance = |z₀|
+        ↓
+[4. Inlier와 Outlier 구분]
+Distance Threshold = 2mm
+
+Point     X      Y      Z      Distance    Result
+----------------------------------------------------
+A         0      0      0        0mm       Inlier
+B       100      0      0        0mm       Inlier
+C         0    100      0        0mm       Inlier
+D       100    100      0        0mm       Inlier
+E        50     50      1        1mm       Inlier
+F        50      0     50       50mm       Outlier
+G        75     75     50       50mm       Outlier
+
+Inlier  = 5개
+Outlier = 2개
+        ↓
+[5. 현재 추정한 평면과 Inlier 정보 저장]
+
+Plane Model = Z = 0
+Inlier Indices = [A, B, C, D, E]
+Inlier Count = 5
+        ↓
+[6. 무작위로 다른 3개의 Point를 선택하여 반복]
+매번 다른 3개의 Point를 선택하여 평면을 추정하고
+전체 Point와의 거리를 계산한다.
+
+예시
+
+Iteration    Sample Points    Inlier Count
+-------------------------------------------
+    1          A, B, F             3
+    2          A, B, C             5
+    3          A, C, G             3
+   ...            ...             ...
+
+현재까지 가장 많은 Inlier를 확보한 평면 정보를 유지한다.
+        ↓
+[7. 최적의 평면 후보 선택]
+반복 종료 조건을 만족하면 가장 많은 Inlier를 확보한
+평면 후보를 선택한다.
+
+최종 선택된 평면 후보
+Z = 0
+Inlier  = [A, B, C, D, E]
+Outlier = [F, G]
+
+RANSAC 종료
+~~~
+
+<br/>
+
+  - RANSAC과 PCA를 함께 사용하는 이유
+    - RANSAC을 통해 선택된 평면 후보는 무작위로 선택된 3개의 Point를 이용하여 계산된 평면이다.
+    - 실제 측정 데이터에는 오차가 존재하기 때문에 어떤 3개의 Point를 선택했느냐에 따라 평면의 위치와 방향이 달라질 수 있다.
+    - 따라서 RANSAC을 통해 확보한 전체 Inlier를 대상으로 PCA를 수행하여 평면을 다시 추정할 수 있다.
+~~~text
+// RANSAC을 통해 확보한 Inlier
+Point     X      Y      Z
+----------------------------
+A         0      0      0
+B       100      0      0
+C         0    100      0
+D       100    100      0
+E        50     50      1
+
+RANSAC에서 최초 평면을 생성할 때 사용한 Point
+A, B, C
+        ↓
+추정된 평면
+Z = 0
+
+그런데 D, E 또한 바닥에 해당하는 Point이다.
+
+따라서 A, B, C만 사용하는 것보다
+A, B, C, D, E 전체를 이용하여 평면을 다시 추정하는 것이
+이 점들의 분포를 더 잘 반영할 수 있다.
+
+///////////////////////////////////////////
+// PCA를 이용한 Plane Refinement (평면 정밀화)
+
+Inlier 확보
+A, B, C, D, E
+        ↓
+[1. Centroid 계산]
+
+X_mean = (0 + 100 + 0 + 100 + 50) / 5 = 50
+Y_mean = (0 + 0 + 100 + 100 + 50) / 5 = 50
+Z_mean = (0 + 0 + 0 + 0 + 1) / 5 = 0.2
+Centroid = (50, 50, 0.2)
+        ↓
+[2. Centering]
+각 Point에서 Centroid를 뺀다.
+
+Point     X      Y      Z
+----------------------------
+A       -50    -50    -0.2
+B        50    -50    -0.2
+C       -50     50    -0.2
+D        50     50    -0.2
+E         0      0     0.8
+        ↓
+[3. Covariance Matrix 계산]
+             ┌                  ┐
+             │ 2000    0     0  │
+Covariance = │    0 2000     0  │
+             │    0    0  0.16  │
+             └                  ┘
+        ↓
+[4. Eigenvalue & Eigenvector 계산]
+Eigenvalue       Eigenvector
+--------------------------------
+2000             (1, 0, 0)
+2000             (0, 1, 0)
+0.16             (0, 0, 1)
+        ↓
+[5. 최소 고유값에 해당하는 고유벡터 선택]
+Normal Vector = (0, 0, 1)
+        ↓
+[6. 최종 평면 결정]
+N · (P - Centroid) = 0
+(0, 0, 1) · (X-50, Y-50, Z-0.2) = 0
+
+Z - 0.2 = 0
+Z = 0.2
+
+////////////////////////////////////////////
+
+RANSAC을 통해 추정한 초기 평면
+Z = 0
+
+RANSAC + PCA를 통해 다시 추정한 평면
+Z = 0.2
+
+전체 Inlier의 분포를 반영하여 평면의 위치와 방향을
+다시 계산할 수 있다.
+        ↓
+[7. Inlier와 Outlier 재분류]
+최종적으로 추정된 평면을 기준으로
+전체 Point Cloud와의 거리를 다시 계산한다.
+
+Distance Threshold를 적용하여
+최종 Inlier와 Outlier를 결정한다.
+~~~
+
+<br/>
+
+  - RANSAC + PCA 전체 과정 정리
+
+~~~text
+전체 Point Cloud
+        ↓
+┌────────────────────────────────────────┐
+│ RANSAC                                 │
+│                                        │
+│ 무작위로 3개의 Point 선택               │
+│        ↓                               │
+│ 외적을 이용한 평면 추정                 │
+│        ↓                               │
+│ 전체 Point와 평면 사이의 거리 계산      │
+│        ↓                               │
+│ Inlier / Outlier 구분                  │
+│        ↓                               │
+│ 가장 많은 Inlier를 가지는 모델 저장     │
+│        ↓                               │
+│ 위 과정 반복                           │
+└────────────────────────────────────────┘
+        ↓
+최적의 평면 후보 및 Inlier 확보
+        ↓
+┌────────────────────────────────────────┐
+│ PCA (Plane Refinement)                 │
+│                                        │
+│ 전체 Inlier를 이용한 Centroid 계산      │
+│        ↓                               │
+│ Centering                              │
+│        ↓                               │
+│ Covariance Matrix 계산                 │
+│        ↓                               │
+│ Eigenvalue & Eigenvector 계산          │
+│        ↓                               │
+│ 최소 고유값에 해당하는 고유벡터 선택    │
+│        ↓                               │
+│ 최종 평면 추정                         │
+└────────────────────────────────────────┘
+        ↓
+최종 평면을 기준으로 Inlier / Outlier 재분류
+        ↓
+평면의 위치와 방향을 확인하여 작업대 여부 판단
+        ↓
+    ┌───┴────┐
+    ↓        ↓
+ Inlier   Outlier
+    ↓        ↓
+ 작업대    나머지 점군
+    ↓        ↓
+ 분리     Clustering
+             ↓
+        개별 물체 분리
+~~~
+
+<br/>
+
+  - RANSAC 사용 시 주의사항
+    - Distance Threshold가 너무 크면 물체의 일부가 작업대에 포함될 수 있다.
+    - Distance Threshold가 너무 작으면 실제 작업대에 해당하는 Point가 제외될 수 있다.
+    - 가장 많은 Inlier를 가지는 평면이 반드시 작업대라는 보장은 없다.
+    - 작업대의 예상 위치 및 법선 방향 등을 함께 고려해야 한다.
+    - 기본적인 평면 RANSAC은 각 Point의 Normal Vector를 미리 계산하지 않아도 수행할 수 있다.
+
+<br>
+
+  - Clustering(군집화)
+    - 데이터 간의 거리, 유사성 등의 기준에 따라 여러 개의 그룹으로 분리하는 과정
+    - RANSAC을 통해 작업대를 제거한 후 남아 있는 Point들을 개별 물체로 분리하기 위해 사용
+    - 대표적인 Clustering 방법
+      - Euclidean Cluster Extraction
+      - K-Means Clustering
+      - DBSCAN
+      - Region Growing
+~~~text
+// 여기서는 Euclidean Cluster Extraction(유클리드 거리 기반 군집 추출) 을 설명한다
+- Point 사이의 유클리드 거리를 기준으로 서로 연결되어 있는 Point들을 하나의 Cluster로 구성하는 방법
+- KD-Tree, Radius Search, BFS를 활용한다.
+- 사전에 물체의 개수를 알고 있을 필요가 없다.
+
+1. 핵심 아이디어
+
+동일한 물체를 구성하는 Point들은 서로 가까이 연결되어 있고,
+서로 다른 물체를 구성하는 Point들은 상대적으로 멀리
+떨어져 있지 않을까?
+
+
+       ● ● ● ●                 ● ● ● ●
+       ● ● ● ●                 ● ● ● ●
+       ● ● ● ●                 ● ● ● ●
+
+         물체 A                   물체 B
+
+
+특정 Point를 기준으로 일정 반경 내부에 존재하는
+모든 Point를 탐색한다.
+
+탐색된 Point들을 동일한 Cluster에 추가하고,
+새롭게 발견된 Point들을 기준으로 다시 주변 Point를 탐색한다.
+
+더 이상 새롭게 발견되는 Point가 존재하지 않을 때까지
+이 과정을 반복한다
+
+   P₁          P₂          P₃
+     ●───────────●───────────●
+          4mm         4mm
+
+     ←──────── 8mm ────────→
+
+
+Cluster Tolerance = 5mm
+
+Distance(P₁, P₂) = 4mm
+Distance(P₂, P₃) = 4mm
+Distance(P₁, P₃) = 8mm
+
+P₁과 P₃는 직접 연결될 수 없지만
+P₂를 통해 연결될 수 있으므로 동일한 Cluster에 포함된다.
+
+이렇게 진행 되기 때문에
+물체와 물체 사이의 거리가 너무 가까운 경우
+
+Cluster Tolerance = 5mm
+     물체 A                  물체 B
+
+ ●────●────●    ●────●────●
+   2mm  2mm  3mm  2mm  2mm
+
+동일한 물체 내부의 Point 간 거리 = 2mm
+서로 다른 물체 사이의 최소 거리  = 3mm
+
+Cluster Tolerance가 5mm이므로
+서로 다른 물체도 하나의 Cluster로 인식하게 된다.
+
+또한 물체와 물체 사이에 원래 point가 없어야 하지만
+노이즈 point가 있는 경우에도 연결 되기 때문에 문제가 된다
+이런 경우에는 또 다른 방법으로 해결하게 된다
+
+① Normal Vector (법선 벡터)
+    ↑ ↑ ↑ ↑ ↑
+    ● ● ● ● ●
+            ● → 
+            ● →
+            ● →
+
+주변 Point들의 법선 벡터 방향을 비교하여
+표면의 방향이 급격하게 달라지는 부분을 찾아 분리한다.
+
+② Curvature (곡률)
+물체 표면의 휘어진 정도를 분석하여
+모서리 및 경계 영역을 검출한다.
+
+③ Region Growing
+특정 Point에서 시작하여 주변 Point들의
+Normal Vector, Curvature 등의 조건을 비교하고
+유사한 표면을 가지는 Point들을 하나의 영역으로 확장한다.
+
+④ RGB Color
+물체의 색상이 서로 다른 경우 색상 정보를 활용하여
+물체를 분리할 수 있다.
+
+⑤ CAD Model Matching
+사전에 알고 있는 물체의 3D 모델과
+실제 Point Cloud를 비교하여 개별 물체를 찾는다.
+
+⑥ Deep Learning 기반 Instance Segmentation
+RGB 이미지 또는 Point Cloud를 이용하여
+개별 물체에 해당하는 영역을 추정한다.
+
+////////////////////////////////////
+////////////////////////////////////
+
+// KD-Tree의 역할
+전체 Point Cloud
+        ↓
+KD-Tree 생성 (최초 1회)
+        ↓
+각 Point를 기준으로 Radius Search 반복 수행
+
+Radius Search를 수행할 때마다 Root Node부터 탐색한다.
+이때 Backtracking과 Pruning을 활용하여
+탐색 반경 내부에 Point가 존재할 가능성이 없는 영역을 제외한다.
+
+따라서 전체 Point와 직접 거리를 계산하는 연산을 줄일 수 있다.
+
+KD-Tree는 주변 Point를 효율적으로 탐색하기 위한 자료구조이고,
+Clustering은 탐색한 Point들을 이용하여 그룹을 구성하는 과정이다.
+~~~
+
 
 
 
