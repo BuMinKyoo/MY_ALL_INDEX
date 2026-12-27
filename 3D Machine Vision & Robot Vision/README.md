@@ -3647,11 +3647,443 @@ Backtracking & Pruning
   - 동일한 Point Cloud에 대해 KD-Tree를 한 번 생성하고 반복적으로 재사용할 수 있다.
 
 <br/>
+<br/>
+<br/>
 
   - Normal Estimation
+    - Normal Estimation(법선 추정)은 Point Cloud에서 각 Point의 주변 점들을 분석하여 해당 위치에서 물체 표면의 법선 벡터를 추정하는 과정
+    - Normal Estimation이 왜 필요한가?
+      - 점3개를 알고 있으면(즉, 두개의 백터) 외적(Cross Product)를 통해서 면의 법선 벡터를 구할 수 있었는데, 현실에서 구한 Point Cloud는 점이 정확하지 않고 모든점에 오차가 존재함, 그래서 어떤점 3개를 골랐느냐에 따라서 법선벡터가 다 다르게 되버린다.그래서, 주변 점들의 공간적인 분포를 분석해서 물체의 표면을 추정하고, 해당 표면의 법선 벡터를 구해야 한다. 그것이, Normal Estimation
+      - Normal Estimation은 주변 Point들의 분포를 분석하여 해당 위치에서의 표면 법선 벡터를 추정하는 과정
+      - 대표적인 방법으로 PCA를 이용한 Local Plane Fitting이 있다.
+
+<br/>
+
+~~~text
+// Normal Estimation
+
+Computer Graphics (Triangle Mesh)
+Vertex 간의 연결 정보가 존재
+        ↓
+Triangle을 구성하는 두 벡터의 외적
+        ↓
+Normal Vector 계산
 
 
+Point Cloud
+일반적으로 Point 간의 연결 정보가 존재하지 않음
+        ↓
+Neighbor Search를 통한 주변 Point 탐색
+        ↓
+주변 Point들의 공간적인 분포 분석
+        ↓
+Local Plane Fitting (국소 평면 추정)
+        ↓
+Normal Vector 추정
+~~~
 
+<br/>
+
+  - Local Plane Fitting
+    - 특정 Point 주변에 존재하는 점들의 분포를 가장 잘 표현하는 평면을 추정하는 과정, 그 과정에서 수학적 개념을 사용하게 된다
+      - Covariance Matrix (공분산 행렬)
+      - Eigenvalue (고유값)
+      - Eigenvector (고유벡터)
+      - PCA (주성분 분석)
+        - 데이터의 분산이 가장 큰 방향을 순차적으로 찾아 서로 직교하는 새로운 좌표축을 구성하고, 이를 통해 데이터의 분포와 구조를 분석하는 기법, Local Plane Fitting은 PCA기법중 하나이다
+    - Local Plane Fitting의 핵심 원리
+      - 최적의 평면은 주변 Point들의 Centroid를 통과한다.
+        - 직관 : 각점들의 평균을 구하면 해당 평균에 있는 그 점이 사실상 최적의 점이 되는데
+        - 그것은 최적의 평면이 그 점을 가진다는 것과 같다
+      - 주변 Point들이 가장 적게 퍼져 있는 방향이 해당 평면의 법선 방향이다.
+        - 직관 : 물체가 평면이기 때문에, 만약 x,y축에 존재하는 2d면 z축에는 당연히 점 하나 없다
+        - 그것을 말하는것
+~~~text
+Local Plane Fitting 설명
+
+// 분산 이란?
+X = [9, 10, 11]
+X = [0, 10, 20]
+이 두개의 평균은 10으로 동일하나 직관적으로 봐도
+위에 있는 것이 더 촘촘하고 아래에 넓찍 하다
+
+분산(Variance) 공식
+Var(X) = Σ(Xᵢ - μx)² / N
+Var(X) = ((9-10)² + (10-10)² + (11-10)²) / 3 = 0.667
+Var(X) = ((0-10)² + (10-10)² + (20-10)²) / 3 = 66.667
+분산이 클수록 멀리 떨어져 있는것이다
+
+///////////////////////////////////
+///////////////////////////////////
+
+공분산(Covariance)이란
+분산이 하나의 데이터가 얼마나 퍼져 있는지를 나타낸다면,
+공분산은 두 변수가 각각의 평균을 기준으로 어떻게 함께 변화하는지를 나타내는 값
+
+양의 공분산(Positive Covariance)
+X가 증가할 때 Z도 증가 = Cov(X, Z) > 0
+
+         X       Z
+A       -2      -2
+B       -1      -1
+C        0       0
+D        1       1
+E        2       2
+
+음의 공분산(Negative Covariance)
+반대로 X가 증가할 때 Z가 감소 = Cov(X, Z) < 0
+
+         X       Z
+
+A       -2       2
+B       -1       1
+C        0       0
+D        1      -1
+E        2      -2
+
+공분산이 0인 경우
+X가 증가한다고 해서 Z가 증가하거나 감소하는 일정한 선형 경향이 없음
+Cov(X, Z) = 0
+
+         X       Z
+
+A       -1      -1
+B        1      -1
+C       -1       1
+D        1       1
+
+[분산]
+Var(X) = Σ((Xᵢ - μx) × (Xᵢ - μx)) / N
+[공분산]
+Cov(X, Z) = Σ((Xᵢ - μx) × (Zᵢ - μz)) / N
+따라서,
+분산은 자기 자신과의 공분산이라고 생각할 수도 있다
+
+Covariance Matrix(공분산 행렬)?
+          X           Y           Z
+    ┌                                     ┐
+X   │ Cov(X,X)    Cov(X,Y)    Cov(X,Z)    │
+    │                                     │
+Y   │ Cov(Y,X)    Cov(Y,Y)    Cov(Y,Z)    │
+    │                                     │
+Z   │ Cov(Z,X)    Cov(Z,Y)    Cov(Z,Z)    │
+    └                                     ┘
+대각선은 자기 자신과의 공분산이다.(= 분산)
+
+///////////////////////////////////
+///////////////////////////////////
+
+Eigenvector — 고유벡터
+-> 어느 방향으로 퍼져 있는가
+Eigenvalue — 고유값
+-> 해당 방향으로 얼마나 퍼져 있는가
+
+상대적으로 면이 있는 Point Cloud방향은 고유값이 높고
+법선 벡터쪽의 고유값은 훨씬 낮게 된다
+
+A × v = λ × v
+A = 행렬
+v = 고유벡터 (Eigenvector)
+λ = 고유값 (Eigenvalue)
+
+공분산 행렬이 만약 아래와 같다면
+    ┌             ┐
+    │ 1    0    1 │
+Σ = │ 0    1    0 │
+    │ 1    0    1 │
+    └             ┘
+
+┌           ┐   ┌   ┐       ┌   ┐
+│ 1   0   1 │   │ a │       │ a │
+│ 0   1   0 │ × │ b │ = λ × │ b │
+│ 1   0   1 │   │ c │       │ c │
+└           ┘   └   ┘       └   ┘
+이 연립 방정식을 풀면, 여러개의 교유벡터가 나오는데
+이때 고유값도 같이 구할수 있게 된다
+
+고유벡터     고유값
+(1, 0, 1)    2
+(0, 1, 0)    1
+(-1, 0, 1)   0
+///////////////////////////////////
+///////////////////////////////////
+
+
+Covariance Matrix 계산
+다음과 같이 기울어진 평면에 존재하는 Point들이 있다고 가정한다.
+
+        X       Y       Z
+A       0       0      29
+B       2       0      31
+C       0       2      29
+D       2       2      31
+
+1. Centroid 계산
+Cx = (0 + 2 + 0 + 2) / 4 = 1
+Cy = (0 + 0 + 2 + 2) / 4 = 1
+Cz = (29 + 31 + 29 + 31) / 4 = 30
+
+Centroid = (1, 1, 30)
+
+2. Centering (중심화)
+모든 Point에서 Centroid를 빼서
+절대적인 위치의 영향을 제거하고 점들의 분포를 분석한다.
+
+P' = P - Centroid
+
+        X'      Y'      Z'
+A       -1      -1      -1
+B        1      -1       1
+C       -1       1      -1
+D        1       1       1
+
+3. 분산 계산
+Var(X) = ((-1)² + 1² + (-1)² + 1²) / 4 = 1
+Var(Y) = ((-1)² + (-1)² + 1² + 1²) / 4 = 1
+Var(Z) = ((-1)² + 1² + (-1)² + 1²) / 4 = 1
+
+4. 공분산 계산
+이미 Centering을 수행했으므로
+각 좌표의 값을 곱한 후 평균을 구하면 된다.
+
+Cov(X, Y) = (1 - 1 - 1 + 1) / 4 = 0
+Cov(X, Z) = (1 + 1 + 1 + 1) / 4 = 1
+Cov(Y, Z) = (1 - 1 - 1 + 1) / 4 = 0
+
+5. Covariance Matrix 생성
+    ┌                                    ┐
+    │ Var(X)     Cov(X,Y)    Cov(X,Z)    │
+Σ = │ Cov(Y,X)   Var(Y)      Cov(Y,Z)    │
+    │ Cov(Z,X)   Cov(Z,Y)    Var(Z)      │
+    └                                    ┘
+    ┌             ┐
+    │ 1    0    1 │
+Σ = │ 0    1    0 │
+    │ 1    0    1 │
+    └             ┘
+
+행렬의 곱셈을 이용하면 다음과 같이 표현할 수 있다.
+
+Centering된 Point들을 행렬로 구성
+    ┌                ┐
+    │ -1    -1    -1 │
+M = │  1    -1     1 │
+    │ -1     1    -1 │
+    │  1     1     1 │
+    └                ┘
+
+Σ = (Mᵀ × M) / N
+
+    ┌             ┐
+    │ 4    0    4 │
+  = │ 0    4    0 │ / 4
+    │ 4    0    4 │
+    └             ┘
+
+    ┌             ┐
+    │ 1    0    1 │
+  = │ 0    1    0 │
+    │ 1    0    1 │
+    └             ┘
+
+X, Y, Z축의 분산은 모두 동일하지만
+X와 Z의 공분산이 1이라는 것을 확인할 수 있다.
+즉, X와 Z가 함께 변화하는 경향이 존재한다.
+
+6. 공분산 행렬을 이용한 데이터의 분포 확인
+하여 법선 벡터 구하기
+
+공분산 행렬을 보고 법선 벡터를 구하기 위해서는,
+- Eigenvalue — 고유값
+- Eigenvector — 고유벡터
+을 사용하게 구하게 된다
+
+λ₁ = 2    → v₁ = ( 1, 0, 1)
+λ₂ = 1    → v₂ = ( 0, 1, 0)
+λ₃ = 0    → v₃ = (-1, 0, 1)
+-> 이렇게 3가지가 현재 데이터에서는 나오게 된다
+가장 작은 Eigenvalue에 대응하는 Eigenvector가 법선 벡터가 된다
+
+각각의 고유벡터를 정규화하면
+v₁ = ( 0.7071, 0, 0.7071)
+v₂ = ( 0,      1, 0     )
+v₃ = (-0.7071, 0, 0.7071)
+
+따라서
+
+Normal Vector = (-0.7071, 0, 0.7071)
+또는 반대 방향인
+Normal Vector = (0.7071, 0, -0.7071)
+여기까지 완료 되면
+
+[Normal Orientation 수행 전]
+    ↑       ↑   ↑           ↑
+    │       │   │           │
+    ●───●───●───●───●───●───●───●
+        │           │   │       │
+        ↓           ↓   ↓       ↓
+-> 현재 이렇게 각각의 점이 2가지 방향으로 결정되는데,
+-> 이것을 하나로 정렬해야 한다
+-> 이제 이렇게 양방향으로 나온 2개의 벡터중에서 하나를 선택해야 한다
+
+
+Normal Orientation(법선 방향 정렬)
+추정된 법선 벡터가 특정 기준에 따라 일관된 방향을 향하도록 결정하고 정렬하는 과정
+
+카메라가 있기 때문에 여기서는,
+PCA를 이용해서 구한 Normal Vector 와
+해당 Point에서 Camera를 향하는 Vector 를
+내적하여
+
+N · V > 0
+→ 법선 벡터가 카메라 쪽을 향하고 있음
+→ 기존 법선 벡터 유지
+
+N · V < 0
+→ 법선 벡터가 카메라 반대쪽을 향하고 있음
+→ 법선 벡터에 -1을 곱해서 방향 변경
+
+N · V = 0
+→ 두 벡터가 수직
+→ 해당 기준만으로 방향을 결정하기 어려움
+~~~
+
+<br/>
+
+~~~text
+Normal Estimation (법선 추정)
+│
+├── Neighbor Search (이웃 탐색)
+│   ├── KD-Tree
+│   ├── KNN
+│   └── Radius Search
+│
+├── Local Plane Fitting (국소 평면 추정)
+│   │
+│   ├── PCA (주성분 분석)
+│   │   ├── Centroid 계산
+│   │   ├── Centering
+│   │   ├── Covariance Matrix 계산
+│   │   ├── Eigenvalue 계산
+│   │   ├── Eigenvector 계산
+│   │   └── 주성분 결정
+│   │
+│   ├── 최소 고유값에 대응하는 고유벡터 선택
+│   └── Normal Vector 및 국소 평면 결정
+│
+└── Normal Orientation (법선 방향 정렬)
+    ├── 카메라 방향 벡터 계산
+    ├── 내적 계산
+    └── 법선 방향 결정
+~~~
+
+<br/>
+
+  - 전체 과정 정리
+~~~text
+// Normal Estimation 전체 과정
+// PCA 기반 Local Plane Fitting 및 Camera Viewpoint 기반 방향 정렬
+
+원본 Point Cloud
+(X, Y, Z)
+        ↓
+
+[1. Neighbor Search — 주변 Point 탐색]
+
+KD-Tree 생성
+- 3D 공간을 분할하여 효율적인 탐색을 위한 자료구조 생성
+        ↓
+KNN 또는 Radius Search
+- 가장 가까운 K개의 점 또는 일정 반경 내부의 점 탐색
+        ↓
+주변 Point 확보
+- 해당 위치의 표면을 추정하기 위한 데이터 확보
+        ↓
+
+
+[2. Local Plane Fitting — 국소 평면 추정 시작]
+
+    [2-1. PCA — 주성분 분석 시작]
+
+    Centroid 계산
+    - 주변 Point들의 평균 좌표 계산
+    - 최적의 평면이 통과하는 위치 확보
+            ↓
+    Centering (중심화)
+    - 각 Point에서 Centroid를 뺀다.
+    - 절대적인 위치의 영향을 제거하고 분포를 분석한다.
+
+    P' = P - Centroid
+            ↓
+    Covariance Matrix (공분산 행렬) 계산
+    - 각 축으로 얼마나 퍼져 있는지 계산 (분산)
+    - 각 축이 어떻게 함께 변화하는지 계산 (공분산)
+
+    Σ = (Mᵀ × M) / N
+            ↓
+    Eigenvalue & Eigenvector 계산
+    - Eigenvector = 데이터가 퍼져 있는 주성분 방향
+    - Eigenvalue = 해당 방향으로의 분산
+            ↓
+    고유값의 크기에 따라 주성분 결정
+
+    PC1 = 가장 많이 퍼져 있는 방향
+    PC2 = 두 번째로 많이 퍼져 있는 방향
+    PC3 = 가장 적게 퍼져 있는 방향
+
+    [2-1. PCA 종료]
+
+        ↓
+최소 고유값에 대응하는 고유벡터 선택
+- 주변 Point들이 가장 적게 퍼져 있는 방향
+- 추정된 평면에 수직인 방향
+        ↓
+Normal Vector 획득
+- Centroid와 Normal Vector를 이용하여 평면 결정
+
+N · (P - Centroid) = 0
+
+- 법선 벡터는 서로 반대인 두 방향 모두 가능하다.
+
+[2. Local Plane Fitting 종료]
+
+        ↓
+
+
+[3. Normal Orientation — 법선 방향 정렬]
+
+Point에서 Camera를 향하는 벡터 계산
+
+V = Camera Position - Point Position
+        ↓
+Normal Vector와 내적 수행
+
+Dot = N · V
+        ↓
+법선 벡터의 방향 결정
+
+Dot > 0  → 기존 방향 유지
+Dot < 0  → 방향 반전 (N = -N)
+Dot = 0  → 해당 기준만으로 방향 결정 불가
+        ↓
+최종 Normal Vector 획득
+
+[3. Normal Orientation 종료]
+
+
+각 Point에 대해 주변 점 탐색부터 방향 정렬까지 반복
+        ↓
+Normal Estimation 완료
+
+
+[최종 데이터]
+
+기존 Point Cloud
+(X, Y, Z)
+
+Normal Estimation 이후
+(X, Y, Z, Nx, Ny, Nz)
+~~~
 
 ###### [Neighbor Search & Normal Estimation](#neighbor-search--normal-estimation)
 ###### [Point Cloud Processing](#point-cloud-processing)
