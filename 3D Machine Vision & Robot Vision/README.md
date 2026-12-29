@@ -6731,8 +6731,61 @@ Point-to-Point ICP 또는 Point-to-Plane ICP로 구분한다.
 <br/>
 
 # Initial Alignment
+  - 앞서 Rigid Transformation에서는 Source Point Cloud와 Target Point Cloud의 대응 관계를 이미 알고 있다고 가정하였는데 이것을 구하는방법
 
+~~~text
+////////////////////////////////////////////////
+// Initial Alignment가 필요한 이유
 
+초기 정렬 없이 ICP를 바로 하게 되면,
+모든 Source점으로부터 가까운 Target점이 모두 똑같은 점을 가리킬수도 있다
+
+이렇게 잘못된 대응 관계를 이용하여
+Rigid Transformation을 계산하면
+올바른 R과 t를 구하기 어렵다
+
+////////////////////////////////////////////////
+// Initial Alignment의 대표적인 방법
+
+                  Initial Alignment
+                       초기 정렬
+                          │
+      ┌───────────┬───────┴────────┬──────────────┐
+      ↓           ↓                ↓              ↓
+  Identity     Centroid          PCA        Feature-Based
+Transformation Alignment       Alignment      Alignment
+      │           │                │              │
+  기본값 사용    중심점 정렬      주축 정렬      특징 기반 정렬
+      │           │                │              │
+   R = I       중심점 계산      Covariance       FPFH
+   t = 0           │            Eigenvector        │
+                   │                │            RANSAC
+                   │                │              │
+      └───────────┴───────┬────────┴──────────────┘
+                          ↓
+                   초기 R₀, t₀ 확보
+                          ↓
+                          ICP
+                          ↓
+                   최종 R, t 확보
+
+- Identity Transformation (항등 변환)
+  - 두 Point Cloud가 이미 어느 정도 정렬되어 있는 경우
+  - R은 단위행렬, t는 (0, 0, 0)으로 설정한다.
+
+- Centroid Alignment (중심점 정렬)
+  - 두 Point Cloud의 중심점을 이용하여 이동량을 추정한다.
+
+- PCA Alignment (주축 정렬)
+  - 두 Point Cloud의 중심점과 주축을 이용하여
+    회전과 이동을 추정한다.
+
+- Feature-Based Alignment (특징 기반 정렬)
+  - 주변 표면의 기하학적 특징을 이용하여 대응점 후보를 찾고
+    회전과 이동을 추정한다.
+
+이러한 방법들은 상황에 따라 선택하거나 조합하여 사용할 수 있다.
+~~~
 
 ###### [Initial Alignment](#initial-alignment)
 ###### [Point Cloud Registration](#point-cloud-registration)
