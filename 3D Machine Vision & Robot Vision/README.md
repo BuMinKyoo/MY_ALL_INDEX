@@ -21,6 +21,7 @@
   - [Point Cloud Segmentation](#point-cloud-segmentation)
 - [Point Cloud Registration](#point-cloud-registration)
   - [Rigid Transformation](#rigid-transformation)
+  - [Initial Alignment](#initial-alignment)
   - [ICP (Iterative Closest Point)](#icp-iterative-closest-point)
   - [Registration Evaluation](#registration-evaluation)
 
@@ -4944,7 +4945,117 @@ Point Cloud Registration
 
 <br/>
 
+  - Point Cloud Registration 전체 과정
+~~~text
+                         Point Cloud Registration
+                                점군 정합
+
+               Source Point Cloud      Target Point Cloud
+                 (CAD 모델)               (측정 데이터)
+                        │                       │
+                        └────────────┬──────────┘
+                                     ↓
+                            Initial Alignment
+                          초기 위치 및 방향 설정
+                                     ↓
+                               ICP 방식 선택
+                 ┌───────────────────┴──────────────────┐
+                 ↓                                      ↓
+         Point-to-Point ICP                     Point-to-Plane ICP
+┌──────────────────────────────────┐   ┌──────────────────────────────────┐
+│                                  │   │                                  │
+│    ① Correspondence Estimation   │   │    ① Correspondence Estimation   │
+│           대응점 추정             │   │           대응점 추정             │
+│                ↓                 │   │                ↓                 │
+│             KD-Tree              │   │             KD-Tree              │
+│     Nearest Neighbor Search      │   │     Nearest Neighbor Search      │
+│           최근접점 탐색           │   │           최근접점 탐색           │
+│                ↓                 │   │                ↓                 │
+│    ② Correspondence Rejection    │   │    ② Correspondence Rejection    │
+│         잘못된 대응점 제거         │   │         잘못된 대응점 제거        │
+│                ↓                 │   │                ↓                 │
+│ ┌──────────────────────────────┐ │   │ ┌──────────────────────────────┐ │
+│ │    ③ Rigid Transformation    │ │   │ │    ③ Rigid Transformation    │ │
+│ │        강체 변환 추정         │ │   │ │        강체 변환 추정         │ │
+│ │                              │ │   │ │                              │ │
+│ │       Least Squares          │ │   │ │       Least Squares          │ │
+│ │        최소제곱 문제          │ │   │ │        최소제곱 문제          │ │
+│ │              ↓               │ │   │ │              ↓               │ │
+│ │           점 ↔ 점            │ │   │ │         점 ↔ 접평면           │ │
+│ │                              │ │   │ │                              │ │
+│ │          ● P                 │ │   │ │          ● P                 │ │
+│ │           ＼                 │ │   │ │          │                   │ │
+│ │             ＼               │ │   │ │          │                   │ │
+│ │               ＼             │ │   │ │          ↓                   │ │
+│ │  ───────────────○ Q──────    │ │   │ │  ────────┴──────○ Q──────    │ │
+│ │                              │ │   │ │                 ↑            │ │
+│ │                              │ │   │ │                 n            │ │
+│ │                              │ │   │ │                              │ │
+│ │  점 사이 거리 제곱합 최소화    │ │   │ │   수직 거리 제곱합 최소화      │ │
+│ │              ↓               │ │   │ │              ↓               │ │
+│ │       Kabsch Algorithm       │ │   │ │        Normal Vector         │ │
+│ │              ↓               │ │   │ │     Target 법선 벡터 사용     │ │
+│ │        Centroid 계산         │ │   │ │              ↓               │ │
+│ │              ↓               │ │   │ │     Point-to-Plane Error     │ │
+│ │          Centering           │ │   │ │    점과 접평면의 오차 계산     │ │
+│ │           중심화              │ │   │ │              ↓               │ │
+│ │              ↓               │ │   │ │        Linearization         │ │
+│ │   Cross-Covariance Matrix    │ │   │ │    작은 회전을 가정해 선형화   │ │
+│ │     교차 공분산 행렬 계산      │ │   │ │              ↓               │ │
+│ │              ↓               │ │   │ │     Linear Least Squares     │ │
+│ │             SVD              │ │   │ │      선형 최소제곱 문제        │ │
+│ │         특이값 분해           │ │   │ │              ↓               │ │
+│ │              ↓               │ │   │ │         QR, SVD 등           │ │
+│ │    Reflection Correction     │ │   │ │       연립방정식 풀이         │ │
+│ │          반사 보정            │ │   │ │              ↓               │ │
+│ │              ↓               │ │   │ │              ↓               │ │
+│ │     Rotation Matrix (ΔR)     │ │   │ │     Rotation Matrix (ΔR)     │ │
+│ │   Translation Vector (Δt)    │ │   │ │   Translation Vector (Δt)    │ │
+│ │              ↓               │ │   │ │              ↓               │ │
+│ │        강체 변환 확보         │ │   │ │        강체 변환 확보          │ │
+│ └──────────────────────────────┘ │   │ └──────────────────────────────┘ │
+│                ↓                 │   │                ↓                 │
+│     ④ Transformation Update      │   │     ④ Transformation Update      │
+│          강체 변환 적용           │   │          강체 변환 적용           │
+│                ↓                 │   │                ↓                 │
+│      Source Point Cloud 변환     │   │      Source Point Cloud 변환     │
+│                ↓                 │   │                ↓                 │
+│    P_new = ΔR × P_current + Δt   │   │    P_new = ΔR × P_current + Δt   │
+│                ↓                 │   │                ↓                 │
+│   Transformation Accumulation    │   │   Transformation Accumulation    │
+│            변환 누적              │   │            변환 누적             │
+│                ↓                 │   │                ↓                 │
+│         Error Calculation        │   │         Error Calculation        │
+│           정합 오차 계산          │   │           정합 오차 계산          │
+│                ↓                 │   │                ↓                 │
+│      ⑤ Convergence Criteria      │   │      ⑤ Convergence Criteria      │
+│           종료 조건 확인          │   │           종료 조건 확인          │
+│                ↓                 │   │                ↓                 │
+│      No  → ①번으로 돌아가기       │   │      No  → ①번으로 돌아가기       │
+│      Yes → 반복 종료              │   │      Yes → 반복 종료             │
+│                                  │   │                                  │
+└────────────────┬─────────────────┘   └────────────────┬─────────────────┘
+                 ↓                                      ↓
+          최종 누적 R, t 확보                    최종 누적 R, t 확보
+                 │                                      │
+                 └───────────────────┬──────────────────┘
+                                     ↓
+                          Registration Evaluation
+                              정합 결과 평가
+                                     │
+                                     ├── Fitness
+                                     │   점군의 겹침 정도
+                                     │
+                                     ├── RMSE
+                                     │   정합 잔차의 크기
+                                     │
+                                     └── 정합 성공 여부 판단
+~~~
+
+<br/>
+
   - [Rigid Transformation](#rigid-transformation)
+  - [Initial Alignment](#initial-alignment)
   - [ICP (Iterative Closest Point)](#icp-iterative-closest-point)
   - [Registration Evaluation](#registration-evaluation)
 
@@ -4958,62 +5069,6 @@ Point Cloud Registration
   - Rigid Transformation(강체 변환)이란 물체의 크기와 형상을 유지하면서 위치와 방향을 변경하는 변환
   - 물체를 구성하는 Point 사이의 거리가 변하지 않는다.
   - Rotation(회전)과 Translation(이동)으로 구성된다.
-
-<br/>
-
-  - 뒤에 배울 ICP안에 들어가는 과정이다
-~~~text
-                 [Point Cloud Registration]
-
-        Source Point Cloud       Target Point Cloud
-          (CAD 모델)               (측정 데이터)
-                │                       │
-                └───────────┬───────────┘
-                            ↓
-                     초기 자세 설정
-                            ↓
-┌────────────────────── ICP 시작 ──────────────────────┐
-│                           ↓                         │
-│  ┌──────────────→  [1. 대응점 추정]                  │
-│  │                        │                         │
-│  │                  KD-Tree                         │
-│  │                  Nearest Neighbor Search         │
-│  │                        ↓                         │
-│  │                 [2. 잘못된 대응점 제거]           │
-│  │                        ↓                         │
-│  │   ┌──────── Rigid Transformation ─────────┐      │
-│  │   │                                       │      │
-│  │   │          Centroid 계산                │      │
-│  │   │                ↓                      │      │
-│  │   │          Centering                    │      │
-│  │   │          Translation 영향 제거         │      │
-│  │   │                ↓                      │      │
-│  │   │     Cross-Covariance Matrix 계산      │      │
-│  │   │                ↓                      │      │
-│  │   │               SVD                     │      │
-│  │   │                ↓                      │      │
-│  │   │      Rotation Matrix(R) 계산  
-│  │   │                ↓                      │      │
-│  │   │    Translation Vector(t) 계산         │      │
-│  │   │                ↓                      │      │
-│  │   │         강체 변환 확보                 │      │
-│  │   └────────────────┬──────────────────────┘      │
-│  │                    ↓                             │
-│  │          [3. Source Point Cloud 변환]             │
-│  │                                                  │
-│  │              P_new = R × P + t                   │
-│  │                    ↓                             │
-│  │              [4. 오차 계산]                       │
-│  │                    ↓                             │
-│  └────── No ─── [5. 수렴 조건 만족?]                 │
-│                       │                             │
-│                      Yes                            │
-└───────────────────────┼─────────────────────────────┘
-                        ↓
-               최종 누적 변환 R, t
-                        ↓
-             Registration Evaluation
-~~~
 
 <br/>
 
@@ -5165,10 +5220,11 @@ SVD를 이용한 강체 변환 추정 방법을 사용할 수 있다.
 
 <br/>
 
-  - SVD를 이용한 Rigid Transformation 추정
-    - SVD(Singular Value Decomposition, 특이값 분해)를 이용하여 여러 대응점 사이의 강체 변환을 추정하는 방법
-    - 대표적으로 Kabsch Algorithm이 있다.
-    - Point-to-Point ICP에서 Rotation Matrix와 Translation Vector를 계산하는 데 사용할 수 있다.
+  - Point-to-Point 기반 강체 변환
+    - SVD를 이용한 Rigid Transformation 추정
+      - SVD(Singular Value Decomposition, 특이값 분해)를 이용하여 여러 대응점 사이의 강체 변환을 추정하는 방법
+      - 대표적으로 Kabsch Algorithm이 있다.
+      - Point-to-Point ICP에서 Rotation Matrix와 Translation Vector를 계산하는 데 사용할 수 있다.
 ~~~text
 // SVD란?
 - 특이값 분해
@@ -5770,7 +5826,8 @@ Translation Z       Error
 
 <br/>
 
-  - SVD를 이용한 Rigid Transformation 계산 과정 정리
+  - Point-to-Point 기반 강체 변환
+    - SVD를 이용한 Rigid Transformation 계산 과정 정리
 
 ~~~text
 Source / Target 대응점 확보
@@ -5807,6 +5864,18 @@ Rigid Transformation 확보
 
 <br/>
 <br/>
+
+# Initial Alignment
+
+
+
+###### [Initial Alignment](#initial-alignment)
+###### [Point Cloud Registration](#point-cloud-registration)
+
+
+<br/>
+<br/>
+
 
 # ICP (Iterative Closest Point)
 
