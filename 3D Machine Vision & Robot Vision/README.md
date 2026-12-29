@@ -5859,12 +5859,16 @@ Rigid Transformation 확보
 
 <br/>
 
-  - Point-to-Plane 기반 강체 변환
+ - Point-to-Plane 기반 강체 변환
     - Source의 Point와 Target의 대응 Point에서 정의한 접평면 사이의 수직 거리 제곱합을 최소화하는 강체 변환을 추정하는 방법
     - Target Point Cloud의 Normal Vector(법선 벡터)를 활용한다.
 
 ~~~text
-Point-to-Point가 줄일려고 하는것
+////////////////////////////////////////////////
+// Point-to-Plane의 개념
+
+[Point-to-Point가 최소화하려는 거리]
+
            ● P (Source)
             ＼
               ＼
@@ -5874,12 +5878,13 @@ Point-to-Point가 줄일려고 하는것
 ──────────────────────○ Q (Target)
                       ↑
                  Target 표면
--> Source의 점 P와 Target의 점 Q 사이의 거리를 최소화하는 것
 
-                 
-Point-to-Plane가 줄일려고 하는것
+Source의 점 P와 Target의 점 Q 사이의 거리를 최소화한다.
+
+
+[Point-to-Plane이 최소화하려는 거리]
+
            ● P (Source)
-           │
            │
            │ Distance
            │
@@ -5889,21 +5894,30 @@ Point-to-Plane가 줄일려고 하는것
                       │
                       │ Normal Vector
                       n
--> Target의 점 Q를 지나고 법선 벡터가 n인 평면에서,
-Source의 점 P에서 해당 평면까지의 수직 거리를 최소화
+
+Target의 점 Q를 지나고 법선 벡터가 n인 접평면과
+Source의 점 P 사이의 수직 거리를 최소화한다.
+
 
 P : Source Point
-Q : Target Point
+Q : Target의 대응 Point
+H : P에서 접평면에 내린 수선의 발
 n : Target Point의 단위 법선 벡터
 
+
 [Point-to-Point Distance]
+
 Distance = ||Q - P||
 
+
 [Point-to-Plane Distance]
+
 Distance = |n · (Q - P)|
+
          = |nx × (qx - px)
           + ny × (qy - py)
           + nz × (qz - pz)|
+
 
 두 Point 사이의 벡터를 법선 벡터 방향으로 정사영하여
 접평면까지의 수직 거리를 구한다.
@@ -5916,36 +5930,103 @@ Distance = |n · (Q - P)|
 
 
 [Source Point Cloud]
+
 ●       ●       ●       ●       ●
 
 
 [Target Point Cloud]
+
     ○       ○       ○       ○       ○
 
 
 [두 Point Cloud를 동일한 좌표계에 배치]
-●   ○   ●   ○   ●   ○   ●   ○   ●   ○
 
+●   ○   ●   ○   ●   ○   ●   ○   ●   ○
 ────────────────────────────────────────
               실제 물체 표면
 
-두 Point Cloud 모두 실제 물체의 표면에 정확하게
+
+두 Point Cloud 모두 실제 물체의 동일한 표면에
 위치하고 있지만 카메라의 위치, 해상도, 샘플링 위치 등의
 차이로 인해 측정된 Point의 위치가 서로 다를 수 있다.
 
-이때, Point-to-Point 하면 점과 점 사이에 거리가 있으니
-정합이 맞지 않다는 계산이 나오게 되지만, Point-to-Plane을 사용하면
-동일한 평면위에 있으니 정합이 맞게 된다
 
-Point-to-Plane은 개별 Point의 위치가 정확하게 일치하지
-않더라도 물체 표면의 방향 정보를 활용하여 정합할 수 있다
+[Point-to-Point]
+
+●───────○
+    ↑
+  Distance
+
+두 Point 사이에 거리가 존재하므로 오차가 발생한다.
+
+
+[Point-to-Plane]
+
+●───────○────────────────────
+       Target 접평면
+
+Source Point가 Target의 접평면 위에 위치하므로
+해당 Point-to-Plane Distance는 0이 된다.
+
+
+Point-to-Plane은 개별 Point의 위치가 정확하게
+일치하지 않더라도 물체 표면의 방향 정보를 활용하여
+두 Point Cloud를 정합할 수 있다.
+
+단, Point-to-Plane Distance가 0이라는 사실만으로
+물체의 전체 위치와 방향이 정확하다고 판단할 수는 없다.
+
 
 ////////////////////////////////////////////////
-// Source / Target 대응점 확보
+// Point-to-Plane 기반 강체 변환의 전체 과정
+
+          Source Point Cloud
+          Target Point Cloud
+                   │
+                   ↓
+        Target Normal Vector 확보
+                   │
+                   ↓
+          현재 R, t를 Source에 적용
+                   │
+                   ↓
+           Source / Target 대응점 확보
+                   │
+                   ↓
+          Point-to-Plane Error 구성
+                   │
+                   ↓
+          Linearization (선형화)
+                   │
+                   ↓
+          Least Squares (최소제곱법)
+                   │
+                   ↓
+          Rotation과 Translation
+              보정량 계산
+                   │
+                   ↓
+               ΔR, Δt 확보
+
+
+R  : 현재 Rotation Matrix
+t  : 현재 Translation Vector
+
+ΔR : 추가적으로 적용해야 하는 Rotation Matrix
+Δt : 추가적으로 적용해야 하는 Translation Vector
+
+
+ICP에서는 이렇게 구한 ΔR과 Δt를 Source에 적용하고
+대응점을 다시 찾는 과정을 반복한다.
+
+
+////////////////////////////////////////////////
+// Source / Target Point Cloud
 
 앞서 Point-to-Point에서 사용했던 데이터를 이용한다.
 
 단위 = mm
+
 
            Source                  Target
 
@@ -5960,9 +6041,11 @@ Point     X     Y     Z          X     Y     Z
                                       실제값 510
                                       측정값 511
 
+
 [XY 평면에서 바라본 모습]
 
 Source                       Target
+
 C────────────D               D'─────B'
 │            │               │      │
 │     E      │               │      │
@@ -5971,13 +6054,19 @@ A────────────B               │      │
                              │      │
                              C'─────A'
 
-각 Point의 대응 관계는 이미 알고 있다고 가정한다.
+
+이번 예제에서는 강체 변환의 오차 계산 방법을
+이해하기 위해 다음 대응 관계를 사용한다.
 
 A ↔ A'
 B ↔ B'
 C ↔ C'
 D ↔ D'
 E ↔ E'
+
+
+실제 대응점을 찾는 과정은 ICP에서 설명한다.
+
 
 ////////////////////////////////////////////////
 // Target Point Cloud의 Normal Vector 확보
@@ -5986,6 +6075,7 @@ Point-to-Plane에서는 Target Point Cloud의
 Normal Vector가 추가로 필요하다.
 
 앞서 공부한 Normal Estimation을 활용할 수 있다.
+
 
 Target Point Cloud
         ↓
@@ -6007,8 +6097,10 @@ Eigenvalue & Eigenvector 계산
         ↓
 Normal Vector 확보
 
-이번 예제에서는 주변에 충분한 측정 Point가 존재하고,
-Normal Estimation을 통해 법선 벡터를 확보하였다고 가정한다.
+
+이번 예제에서는 주변에 충분한 측정 Point가 존재하고
+Normal Estimation을 통해 법선 벡터를 확보하였다.
+
 
 [부품의 단면]
 
@@ -6026,11 +6118,13 @@ Z
 │
 └───────────────────────────────────→ X
 
-A', B', C', D'는 평평한 기준면 위에 위치하고
-E'는 돌출부의 평평한 윗면에 위치한다고 가정한다.
 
-따라서 이번 예제에서는 모든 Point가 동일한
-법선 벡터를 가지고 있다고 가정한다.
+A', B', C', D'는 평평한 기준면 위에 위치하고
+E'는 돌출부의 평평한 윗면에 위치한다.
+
+모든 표면이 위쪽을 향하고 있으므로
+이번 예제에서는 다음과 같은 법선 벡터를 사용한다.
+
 
 [Target Point Cloud + Normal Vector]
 
@@ -6042,14 +6136,19 @@ Point      X      Y      Z       Nx    Ny    Nz
   D'      80     90     500       0     0     1
   E'      90     70     511       0     0     1
 
+
 ////////////////////////////////////////////////
 // 초기 변환 적용
 
-다음과 같은 초기 R과 t가 주어졌다고 가정한다.
-초기 R과 t를 구하는 과정은 Initial Alignment에서 설명한다.
+다음과 같은 초기 R과 t를 사용한다.
+
+초기 R과 t를 구하는 과정은 Initial Alignment에서
+설명한다.
+
 
 Rotation    = Z축 기준 +90°
 Translation = (92, 40, 495)
+
 
     ┌            ┐       ┌     ┐
     │ 0  -1   0  │       │  92 │
@@ -6057,7 +6156,9 @@ R = │ 1   0   0  │   t = │  40 │
     │ 0   0   1  │       │ 495 │
     └            ┘       └     ┘
 
+
 P_current = R × P_source + t
+
 
 [초기 변환 적용 결과]
 
@@ -6071,38 +6172,62 @@ Point    X    Y    Z           X    Y    Z
   D     72   80   495          80   90   500
   E     82   60   505          90   70   511
 
+
+현재 초기 R과 t가 적용되었지만
+Source와 Target은 아직 정확하게 정합되지 않았다.
+
+따라서 현재 상태에서 오차를 계산하고
+추가적인 회전과 이동을 통해 오차를 줄여야 한다.
+
+
 ////////////////////////////////////////////////
 // Point-to-Point와 Point-to-Plane 오차 계산 비교
 
 A와 A'를 이용하여 계산한다.
 
+
 P = (92, 40, 495)
 Q = (100, 50, 500)
 n = (0, 0, 1)
 
+
 [1. Point-to-Point Distance]
 
 Distance = ||Q - P||
+
          = √((100-92)² + (50-40)² + (500-495)²)
+
          = √(8² + 10² + 5²)
+
          = √189
+
          ≈ 13.748mm
+
 
 [2. Point-to-Plane Distance]
 
 Distance = |n · (Q - P)|
+
+
 Q - P = (100, 50, 500) - (92, 40, 495)
+
       = (8, 10, 5)
+
 
 n = (0, 0, 1)
 
+
 Distance = |(0, 0, 1) · (8, 10, 5)|
+
          = |0 × 8 + 0 × 10 + 1 × 5|
+
          = 5mm
+
 
 [그림으로 비교]
 
 A' (100, 50, 500)
+
 ●────────────────────────● H (92, 40, 500)
  ＼                      │
    ＼                    │
@@ -6118,8 +6243,10 @@ A' (100, 50, 500)
                        ＼│
                          ● A (92, 40, 495)
 
+
 A → A' : Point-to-Point Distance
 A → H  : Point-to-Plane Distance
+
 
 [전체 대응점 계산 결과]
 
@@ -6131,6 +6258,12 @@ C ↔ C'          13.748mm             5mm
 D ↔ D'          13.748mm             5mm
 E ↔ E'          14.142mm             6mm
 
+
+동일한 Source와 Target을 사용하더라도
+어떤 방식으로 거리를 계산하는지에 따라
+오차가 달라진다.
+
+
 ////////////////////////////////////////////////
 // Point-to-Plane Error
 
@@ -6140,11 +6273,13 @@ E ↔ E'          14.142mm             6mm
 
 eᵢ = Qᵢ - (R × Pᵢ + t)
 
+
 전체 대응점 사이의 거리 제곱합
 
            N
 Error =    Σ  ||Qᵢ - (R × Pᵢ + t)||²
           i=1
+
 
 [Point-to-Plane]
 
@@ -6152,254 +6287,58 @@ Error =    Σ  ||Qᵢ - (R × Pᵢ + t)||²
 
 eᵢ = nᵢᵀ × (Qᵢ - (R × Pᵢ + t))
 
+
 전체 대응점의 접평면까지의 수직 거리 제곱합
 
            N
 Error =    Σ  [nᵢᵀ × (Qᵢ - (R × Pᵢ + t))]²
           i=1
 
-Pᵢ : Source Point
+
+Pᵢ : 변환 전 Source Point
 Qᵢ : Target 대응 Point
 nᵢ : Target 대응 Point의 단위 법선 벡터
 R  : Rotation Matrix
 t  : Translation Vector
 N  : 대응점 개수
 
-Point-to-Point
 
-3차원 잔차 벡터
+앞에서 계산한 예제를 적용하면 현재
+Point-to-Plane Error는 다음과 같다.
 
-(dx, dy, dz)
-
-         ↓ 법선 벡터와 내적
-
-Point-to-Plane
-
-법선 방향의 잔차
-
-nx × dx + ny × dy + nz × dz
-
-Point-to-Plane은 각 대응점 사이의 법선 방향 잔차를
-제곱하여 합한 값이 최소가 되는 R과 t를 구한다.
-
-Point-to-Point와 Point-to-Plane 모두
-Least Squares Problem(최소제곱 문제)에 해당한다.
-
-////////////////////////////////////////////////
-// Z축 Translation만 고려한 최소제곱법 계산 예시
-
-// [1. 각 Point에 필요한 이동량 계산]
-
-원래는 Source Point Cloud를 Target Point Cloud에
-정렬하기 위해 X, Y, Z축에 대한 회전과 이동을
-모두 고려해야 한다.
-
-하지만 이번에는 계산 원리를 이해하기 위해
-다음과 같은 조건을 가정한다.
-
-① Rotation은 변경하지 않는다.
-② X축과 Y축으로는 이동할 수 없다.
-③ 위아래 방향인 Z축으로만 이동할 수 있다.
-
-따라서 현재는 Z축의 차이만 고려하면 된다.
-
-          Source                  Target
-
-Point    X    Y    Z           X    Y    Z
---------------------------------------------
-  A     92   40   495         100   50   500
-  B     92   80   495         100   90   500
-  C     72   40   495          80   50   500
-  D     72   80   495          80   90   500
-  E     82   60   505          90   70   511
-
-[각 Point에 필요한 Z축 이동량]
-
-Point     Source Z    Target Z    필요한 이동량
-------------------------------------------------
-  A          495         500          +5mm
-  B          495         500          +5mm
-  C          495         500          +5mm
-  D          495         500          +5mm
-  E          505         511          +6mm
-
-////////////////////////////////////////////////
-// [2. 모든 Point에 동일한 Translation을 적용하는 이유]
-
-A, B, C, D는 5mm 이동시키고
-E만 6mm 이동시키면 모든 Point의 Z축 오차를
-0으로 만들 수 있지 않을까?
-
-
-[이동 전]
-                  ● E (505)
-                  │
-                  │ 10mm
-                  │
-        ●─────────┴─────────●
-      A (495)             B (495)
-
-
-[각 Point를 서로 다른 거리만큼 이동]
-
-                  ● E (511)
-                  │
-                  │ 11mm
-                  │
-        ●─────────┴─────────●
-      A (500)             B (500)
-
-
-이동 전 돌출부 높이 = 10mm
-이동 후 돌출부 높이 = 11mm
-
-각 Point를 서로 다른 거리만큼 이동시키면
-물체의 크기와 형상이 변하게 된다.
-
-이것은 Rigid Transformation에 해당하지 않는다.
-
-Rigid Transformation은 물체의 크기와 형상을
-유지하면서 위치와 방향을 변경하는 변환이다.
-
-따라서 이번처럼 Translation만 수행하는 경우
-모든 Point에 동일한 이동 벡터를 적용해야 한다.
-
-[동일한 Translation 적용]
-
-A_new = A + (0, 0, Δtz)
-B_new = B + (0, 0, Δtz)
-C_new = C + (0, 0, Δtz)
-D_new = D + (0, 0, Δtz)
-E_new = E + (0, 0, Δtz)
-
-그렇다면 모든 Point를 얼마만큼 이동시켜야
-전체 오차가 가장 작아질까?
-
-////////////////////////////////////////////////
-// [3. 전체 거리 제곱합 계산]
-
-현재 Point-to-Plane Error
 
 Error = 5² + 5² + 5² + 5² + 6²
+
+      = 25 + 25 + 25 + 25 + 36
 
       = 136mm²
 
 
-[추가 이동량 Δtz 적용]
+Point-to-Plane의 목적은 이와 같은 전체 오차가
+최소가 되는 R과 t를 구하는 것이다.
 
-Error = (5 - Δtz)²
-      + (5 - Δtz)²
-      + (5 - Δtz)²
-      + (5 - Δtz)²
-      + (6 - Δtz)²
+Point-to-Point와 Point-to-Plane 모두
+Least Squares Problem(최소제곱 문제)에 해당한다.
 
-      = 4(5 - Δtz)² + (6 - Δtz)²
-
-      = 4(25 - 10Δtz + Δtz²)
-        + (36 - 12Δtz + Δtz²)
-
-      = 100 - 40Δtz + 4Δtz²
-        + 36 - 12Δtz + Δtz²
-
-      = 5Δtz² - 52Δtz + 136
-
-////////////////////////////////////////////////
-// [4. 미분을 이용하여 최솟값 계산]
-
-Error = 5Δtz² - 52Δtz + 136
-
-
-dError / dΔtz = 10Δtz - 52
-
-
-미분값이 0이 되는 지점
-
-10Δtz - 52 = 0
-
-10Δtz = 52
-
-Δtz = 5.2mm
-
-
-이번처럼 각 Point가 동일한 가중치를 가지고
-Z축 이동량 하나만 구하는 경우에는
-필요한 이동량의 평균을 계산한 결과와 동일하다.
-
-Δtz = (5 + 5 + 5 + 5 + 6) / 5
-
-    = 26 / 5
-
-    = 5.2mm
-
-
-////////////////////////////////////////////////
-// [5. Translation 적용]
-
-[기존 Translation]
-
-t = (92, 40, 495)
-
-
-[추가 Translation]
-
-Δt = (0, 0, 5.2)
-
-
-[최종 Translation]
-
-t_new = t + Δt
-
-      = (92, 40, 500.2)
-
-
-[변환 결과]
-
-          변환된 Source              Target
-
-Point    X    Y     Z             X    Y    Z
-------------------------------------------------
-  A     92   40   500.2          100   50   500
-  B     92   80   500.2          100   90   500
-  C     72   40   500.2           80   50   500
-  D     72   80   500.2           80   90   500
-  E     82   60   510.2           90   70   511
-
-
-[Point-to-Plane Distance]
-
-Point    변환된 Z    측정된 Z    수직 거리
-------------------------------------------
-  A       500.2       500         0.2mm
-  B       500.2       500         0.2mm
-  C       500.2       500         0.2mm
-  D       500.2       500         0.2mm
-  E       510.2       511         0.8mm
-
-
-[최종 Point-to-Plane Error]
-
-Error = 0.2² + 0.2² + 0.2² + 0.2² + 0.8²
-
-      = 0.8mm²
-
-
-변환 전 Error = 136mm²
-
-변환 후 Error = 0.8mm²
-
-
-물체의 형상을 유지하면서 전체 Point-to-Plane Error가
-가장 작아지는 Z축 이동량을 구하였다.
 
 ////////////////////////////////////////////////
 // Point-to-Plane에서 X축과 Y축을 이동해도
 // 오차가 변하지 않는 이유
 
-법선 벡터가 (0, 0, 1)이라는 것은 해당 Target Point의
-접평면이 XY 평면과 평행하다는 의미이기 때문에
-x,y가 이동해도 해당 부분의 거리는 바뀌지 않는다
+앞에서 사용했던 A와 A'를 다시 살펴본다.
 
-평면의 방정식
+
+Source A  = (92, 40, 495)
+Target A' = (100, 50, 500)
+
+Normal Vector = (0, 0, 1)
+
+
+법선 벡터가 (0, 0, 1)이라는 것은 해당 Target Point의
+접평면이 XY 평면과 평행하다는 의미이다.
+
+
+[평면의 방정식]
 
 n · (P - Q) = 0
 
@@ -6417,6 +6356,7 @@ Z - 500 = 0
 
 Z = 500
 
+
 따라서 A'을 지나고 높이가 500mm인 접평면이 존재한다.
 
 
@@ -6431,6 +6371,32 @@ Z
 │       (92,40,495)
 │
 └──────────────────────────────────────────→ X
+
+
+[Source의 위치를 변경하면서 거리 비교]
+
+Target A' = (100, 50, 500)
+
+Source A          Point-to-Point    Point-to-Plane
+---------------------------------------------------
+(92, 40, 495)        13.748mm            5mm
+(100, 50, 495)        5.000mm            5mm
+(200, 50, 495)      100.125mm            5mm
+(1000, 50, 495)     900.014mm            5mm
+(1000, 50, 500)     900.000mm            0mm
+
+
+마지막 경우를 보면 실제 대응점과 900mm 떨어져 있지만
+Point-to-Plane Distance는 0이다.
+
+접평면은 수학적으로 무한히 펼쳐져 있으므로
+해당 접평면과 평행한 방향으로 이동하더라도
+수직 거리는 변하지 않기 때문이다.
+
+
+위 비교는 동일한 대응점과 접평면을 유지한 상태에서
+오차 계산 방식의 특성을 확인한 것이다.
+
 
 ////////////////////////////////////////////////
 // 다양한 방향의 Normal Vector가 필요한 이유
@@ -6453,8 +6419,11 @@ Z
                └───┴────────────┴────────→ X
 
 
-각 표면의 법선 벡터에 따라 어떤 축의 이동량을
-측정할 수 있는지 확인해 보자.
+각 표면의 법선 벡터에 따라 어떤 방향의 이동이
+오차에 영향을 미치는지 확인해 본다.
+
+
+Q - P = (dx, dy, dz)
 
 
 [1. 상단 표면]
@@ -6510,82 +6479,250 @@ Distance = |dx/√2 + dz/√2|
 
 
 서로 다른 방향을 향하는 표면들을 함께 사용하면
-각 축의 이동량을 추정할 수 있다.
-
-단, 모든 이동 방향을 구분하려면 법선 벡터들이
-3차원 공간의 모든 방향을 표현할 수 있어야 한다.
+여러 방향의 이동에 대한 정보를 얻을 수 있다.
 
 
 ////////////////////////////////////////////////
-// [실제 Point Cloud에 적용]
+// Point-to-Plane의 한계
 
-실제로 대응점이 10,000개 존재한다면
-각각의 대응점에서 하나씩 방정식을 얻을 수 있다.
-
-따라서 총 10,000개의 방정식이 생성된다.
+앞에서 사용한 A ~ E 예제를 다시 살펴본다.
 
 
-┌                       ┐             ┌       ┐
-│ nx₁     ny₁     nz₁   │             │  b₁   │
-│ nx₂     ny₂     nz₂   │   ┌    ┐    │  b₂   │
-│ nx₃     ny₃     nz₃   │   │ Δx │    │  b₃   │
-│ ...     ...     ...   │ × │ Δy │ ≈  │  ...  │
-│ ...     ...     ...   │   │ Δz │    │  ...  │
-│ nxₙ     nyₙ     nzₙ   │   └    ┘    │  bₙ   │
-└                       ┘             └       ┘
-
-       10000 × 3             3 × 1     10000 × 1
-
-            A            ×     x    ≈      b
+Point      Normal Vector
+--------------------------
+  A'         (0, 0, 1)
+  B'         (0, 0, 1)
+  C'         (0, 0, 1)
+  D'         (0, 0, 1)
+  E'         (0, 0, 1)
 
 
-방정식 개수 = 10,000개
+모든 법선 벡터가 동일한 방향을 향하고 있다.
 
-미지수 개수 = 3개 (Δx, Δy, Δz)
+따라서 현재 예제의 Point-to-Plane Error만으로는
+다음 변환을 구분할 수 없다.
+
+- X축 방향 이동
+- Y축 방향 이동
+- Z축을 중심으로 하는 회전
 
 
-실제 측정 데이터에는 측정 오차 및 노이즈가 존재하기
-때문에 모든 방정식을 정확하게 만족하는 해가 없을 수 있다.
+[3차원 강체 변환의 자유도]
 
-따라서 모든 대응점의 정보를 이용하여
-전체 오차가 가장 작아지는 x를 구한다.
+Rotation
+├── X축 회전 (Rx)
+├── Y축 회전 (Ry)
+└── Z축 회전 (Rz)
+
+Translation
+├── X축 이동 (tx)
+├── Y축 이동 (ty)
+└── Z축 이동 (tz)
+
+
+총 6개의 자유도(6 Degrees of Freedom)를 가진다.
+
+
+모든 회전과 이동을 결정하기 위해서는
+다양한 방향의 Normal Vector뿐만 아니라
+충분한 공간적 분포를 가지는 대응점이 필요하다.
+
+
+이번 A ~ E 예제는 Point-to-Plane의 오차 계산과
+한계를 이해하기 위한 예제이다.
+
+해당 데이터만으로는 전체 R과 t를 유일하게
+결정할 수 없다.
+
 
 ////////////////////////////////////////////////
-// 6DoF (6 Degrees of Freedom) 관점에서의 한계
+// Rotation과 Translation을 동시에 구하는 방법
 
-모든 Normal Vector가 Z축과 평행한 경우
-
-
-[Translation - 이동]
-
-X축 이동    결정 불가
-Y축 이동    결정 불가
-Z축 이동    결정 가능
+실제 Point-to-Plane ICP에서는 현재 적용된
+Rotation과 Translation에 오차가 존재할 수 있으므로
+두 가지를 함께 보정해야 한다.
 
 
-[Rotation - 회전]
+[우리가 구하고자 하는 값]
 
-X축 회전    추정 가능 (점의 배치에 따라)
-Y축 회전    추정 가능 (점의 배치에 따라)
-Z축 회전    결정 불가
-
-
-평면을 따라 이동하거나 평면의 법선 축을 중심으로
-회전하더라도 해당 평면까지의 수직 거리는 변하지 않는다.
+ΔR : 추가적으로 필요한 회전
+Δt : 추가적으로 필요한 이동
 
 
-따라서 6DoF 강체 변환을 안정적으로 추정하기 위해서는
-다음과 같은 조건이 필요하다.
+회전과 이동을 보정한 Source Point
 
-- 충분한 대응점 개수
-- 다양한 방향의 Normal Vector
-- 적절하게 분포된 Point
-- 각 회전 및 이동을 구분할 수 있는 기하학적 구조
+P_new = ΔR × P_current + Δt
 
 
+이때 전체 Point-to-Plane Error를 최소화하는
+ΔR과 Δt를 구하는 것이 목적이다.
 
+
+일반적으로 다음과 같은 방법을 사용한다.
+
+
+현재 Source Point와 Target Point의 대응 관계
+                     ↓
+          Target Normal Vector 활용
+                     ↓
+          Point-to-Plane Error 구성
+                     ↓
+          Linearization (선형화)
+                     ↓
+          Least Squares (최소제곱법)
+                     ↓
+           회전 및 이동 보정량 계산
+                     ↓
+                 ΔR, Δt 확보
+
+
+[1. Linearization (선형화)]
+-> 상세한 계산은 나중에 따로 확인하도록한다
+
+회전이 포함된 Point-to-Plane Error는
+비선형 문제에 해당한다.
+
+현재 자세에서 추가적으로 필요한 회전이 작다는
+가정을 이용하여 복잡한 비선형 계산식을
+선형 방정식으로 근사한다.
+
+
+[2. Least Squares (최소제곱법)]
+-> 상세한 계산은 나중에 따로 확인하도록한다
+
+각 대응점에서 얻은 방정식을 모아
+전체 오차의 제곱합이 최소가 되는
+회전과 이동의 보정량을 동시에 계산한다.
+
+이 과정에서 QR Decomposition, SVD 등의
+계산 방법을 사용할 수 있다.
+
+
+[3. Rigid Transformation 확보]
+-> 상세한 계산은 나중에 따로 확인하도록한다
+
+계산된 회전 보정량으로 ΔR을 구성하고
+이동 보정량 Δt와 함께 강체 변환을 구성한다.
+
+
+    ┌                 ┐
+    │                 │
+    │      ΔR      Δt │
+ΔT =│                 │
+    │  0   0   0   1  │
+    └                 ┘
+
+
+ΔR : 3 × 3 Rotation Matrix
+Δt : 3 × 1 Translation Vector
+ΔT : 4 × 4 Transformation Matrix
+
+
+ICP에서는 계산된 ΔT를 Source Point Cloud에 적용하고
+현재까지의 변환에 누적한다.
 
 ~~~
+
+<br/>
+
+  - Point-to-Point와 Point-to-Plane 비교
+~~~text
+[Point-to-Point]
+
+Source / Target 대응점
+           ↓
+     Centroid 계산
+           ↓
+        Centering
+           ↓
+  Cross-Covariance Matrix
+           ↓
+           SVD
+           ↓
+      Reflection 보정
+           ↓
+       ΔR, Δt 확보
+
+
+[Point-to-Plane]
+
+Source / Target 대응점
+           ↓
+   Normal Vector 활용
+           ↓
+  Point-to-Plane Error
+           ↓
+     Linearization
+           ↓
+      Least Squares
+           ↓
+       ΔR, Δt 확보
+
+
+                    Point-to-Point       Point-to-Plane
+----------------------------------------------------------
+오차 기준           점과 점의 거리        점과 접평면의 거리
+
+Normal Vector       필요 없음            필요함
+
+대표적인 계산 방법   SVD 기반 강체 변환    선형화 + 최소제곱법
+
+최소화 대상          점 사이의             접평면까지의
+                    거리 제곱합           수직 거리 제곱합
+
+계산 결과           ΔR, Δt              ΔR, Δt
+
+
+Point-to-Point와 Point-to-Plane 모두
+Rigid Transformation을 추정하는 방법이다.
+
+두 방법의 가장 큰 차이는 오차를 정의하는 기준이며
+그에 따라 강체 변환을 계산하는 방법에 차이가 있다.
+
+
+////////////////////////////////////////////////
+// Rigid Transformation과 ICP의 관계
+
+                  ICP
+                   │
+                   ↓
+        ① Correspondence Estimation
+                대응점 추정
+                   ↓
+        ② Correspondence Rejection
+             잘못된 대응점 제거
+                   ↓
+        ③ Transformation Estimation
+                강체 변환 추정
+                   │
+       ┌───────────┴───────────┐
+       ↓                       ↓
+ Point-to-Point          Point-to-Plane
+       │                       │
+      SVD                Linearization
+       │                 Least Squares
+       │                       │
+       └───────────┬───────────┘
+                   ↓
+               ΔR, Δt 확보
+                   ↓
+        ④ Transformation Update
+           Source 변환 및 누적
+                   ↓
+        ⑤ Convergence Criteria
+               수렴 조건 확인
+                   ↓
+          수렴할 때까지 반복
+
+
+Point-to-Point와 Point-to-Plane은 ICP 과정 중
+③ Transformation Estimation 단계에서 사용할 수 있는
+대표적인 강체 변환 추정 방법이다.
+
+어떤 오차 기준을 선택하느냐에 따라
+Point-to-Point ICP 또는 Point-to-Plane ICP로 구분한다.
+~~~
+
 
 ###### [Rigid Transformation](#rigid-transformation)
 ###### [Point Cloud Registration](#point-cloud-registration)
