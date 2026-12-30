@@ -8593,6 +8593,20 @@ C──────A                 B──────D
 - 초기 Rotation Matrix와 Translation Vector를 확보한다.
 ~~~
 
+<br/>
+
+  - Feature-Based Alignment 와 icp의 계산 차이
+~~~text
+Feature-Based Alignment와 ICP의 계산 과정이 너무 비슷하다고 생각이 들었음
+그런데 하나 큰 차이가 있었다
+
+Feature-Based Alignment는
+점3개를 골라 R,T를 추적해서
+그 R,T를 전체 Point에 적용했을때 가장 많은 점이 적절한 R,T를 찾는과정이라면
+
+ICP는 이전 계산 결과에서 이어서 계속 R과, T를 보정하면서 진행한다는 점이다
+~~~
+
 
 ###### [Initial Alignment](#initial-alignment)
 ###### [Point Cloud Registration](#point-cloud-registration)
