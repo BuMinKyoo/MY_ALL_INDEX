@@ -10217,7 +10217,140 @@ T_new = ΔT × T_current
 <br/>
 
 # Registration Evaluation
+  - ICP가 수렴하였더라도 Local Minimum 등의 문제로 인해 잘못된 위치에서 정합이 종료될 수 있다.
+  - 따라서 최종 정합 결과를 평가하는 과정이 필요하다.
+  - 대표적인 평가 지표로 Fitness와 RMSE가 있다.
 
+~~~text
+////////////////////////////////////////////////
+// 최종 ICP 정합 결과
+
+앞서 ICP에서 확보한 최종 정합 결과를 이용한다.
+
+Distance Threshold = 1.5mm로 가정한다.
+
+
+Source    Target    Distance      판단
+-----------------------------------------
+  A    ↔    Q₃       0.2mm       Inlier
+  B    ↔    Q₅       0.2mm       Inlier
+  C    ↔    Q₄       0.2mm       Inlier
+  D    ↔    Q₁       0.2mm       Inlier
+  E    ↔    Q₂       0.8mm       Inlier
+
+
+////////////////////////////////////////////////
+// Fitness (정합된 Point의 비율)
+
+전체 Source Point 중에서 허용 거리 이내에
+위치하는 Point의 비율을 의미한다.
+
+
+                Inlier 개수
+Fitness = ─────────────────────────
+           전체 Source Point 개수
+
+        = 5 / 5
+
+        = 1.0 (100%)
+
+
+1에 가까울수록 많은 Point가 정합되었음을 의미한다.
+
+
+////////////////////////////////////////////////
+// Inlier RMSE (Root Mean Square Error)
+
+Inlier로 판단된 대응점 사이의 정합 오차를 나타낸다.
+
+
+RMSE = √((d₁² + d₂² + ... + dₙ²) / N)
+
+dᵢ = 각 Inlier 대응점 사이의 거리
+N  = Inlier 개수
+
+
+RMSE = √((0.2² + 0.2² + 0.2² + 0.2² + 0.8²) / 5)
+
+     = √(0.8 / 5)
+
+     = √0.16
+
+     = 0.4mm
+
+
+0에 가까울수록 정합 오차가 작음을 의미한다.
+
+
+////////////////////////////////////////////////
+// Fitness와 RMSE를 함께 확인해야 하는 이유
+
+동일한 정합 결과에서 Distance Threshold를 변경해 보자.
+
+
+Distance Threshold    Inlier    Fitness    RMSE
+------------------------------------------------
+      1.5mm             5개       100%     0.4mm
+      0.5mm             4개        80%     0.2mm
+
+
+허용 거리를 0.5mm로 변경하면 오차가 큰 E가
+Outlier로 제외되면서 RMSE가 감소한다.
+
+실제 정합 상태는 동일하지만 평가 결과가 달라진다.
+
+따라서 동일한 평가 조건에서 Fitness와 RMSE를
+함께 확인해야 한다.
+
+
+////////////////////////////////////////////////
+// 정합 성공 여부 판단
+
+시스템에서 요구하는 정밀도에 따라 평가 기준을 설정한다.
+
+
+[평가 기준 예시]
+
+Distance Threshold = 1.5mm
+Minimum Fitness    = 90%
+Maximum RMSE       = 0.5mm
+
+
+[평가 결과]
+
+Fitness = 100% ≥ 90%       → PASS
+RMSE    = 0.4mm ≤ 0.5mm    → PASS
+
+→ 정합 수치 기준 통과
+
+
+단, 대칭적인 물체는 서로 다른 자세에서도
+동일한 Fitness와 RMSE를 가질 수 있으므로
+필요에 따라 추가적인 자세 검증을 수행한다.
+
+
+////////////////////////////////////////////////
+// Open3D와 PCL의 차이
+
+위에서 설명한 Fitness는 Open3D의 정의를 기준으로 한다.
+
+
+Open3D fitness
+  - Inlier 개수 / 전체 Source Point 개수
+  - 높을수록 좋다.
+
+
+PCL getFitnessScore()
+  - 대응점 사이 거리의 제곱평균(MSE)
+  - 낮을수록 좋다.
+
+
+동일한 대응점 5쌍을 이용한 계산 결과
+
+Open3D fitness          = 1.0
+Open3D inlier_rmse      = 0.4mm
+PCL getFitnessScore()   = 0.16mm²
+~~~
 
 ###### [Registration Evaluation](#registration-evaluation)
 ###### [Point Cloud Registration](#point-cloud-registration)
